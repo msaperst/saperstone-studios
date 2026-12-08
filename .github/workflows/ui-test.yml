@@ -49,9 +49,25 @@ jobs:
           if-no-files-found: warn
 
   behat_tests:
-    name: Behat Testing
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Behat Testing
+            browser: chrome
+            scope: full
+          - name: Behat Comparison (Chrome)
+            browser: chrome
+            scope: focused
+          - name: Behat Comparison (Firefox)
+            browser: firefox
+            scope: focused
+    env:
+      BROWSER: ${{ matrix.browser }}
+      HEADLESS: "true"
 
     steps:
       - name: Checkout 🛎️
@@ -77,9 +93,15 @@ jobs:
           # which is an unnecessary external dependency and can time out.
           sudo apt-get update -qq
           sudo apt-get install -y imagemagick
-          google-chrome --version
-          "${CHROMEWEBDRIVER}/chromedriver" --version
-          "${CHROMEWEBDRIVER}/chromedriver" --port=4444 > "${RUNNER_TEMP}/chromedriver.log" 2>&1 &
+          if [[ "$BROWSER" == firefox ]]; then
+            firefox --version
+            "${GECKOWEBDRIVER}/geckodriver" --version
+            "${GECKOWEBDRIVER}/geckodriver" --host 127.0.0.1 --port=4444 > "${RUNNER_TEMP}/webdriver.log" 2>&1 &
+          else
+            google-chrome --version
+            "${CHROMEWEBDRIVER}/chromedriver" --version
+            "${CHROMEWEBDRIVER}/chromedriver" --port=4444 > "${RUNNER_TEMP}/webdriver.log" 2>&1 &
+          fi
 
           # Fail with driver diagnostics if WebDriver cannot start.
           ready=false
@@ -91,26 +113,77 @@ jobs:
             sleep 1
           done
           if [[ "$ready" != true ]]; then
-            cat "${RUNNER_TEMP}/chromedriver.log"
+            cat "${RUNNER_TEMP}/webdriver.log"
             exit 1
           fi
 
       - name: Behat Tests
+        if: matrix.scope == 'full'
         env:
           COMPOSER_PROCESS_TIMEOUT: 2700
         run: composer ui-behat-test
 
+      # Same scenario selection and two attempts per browser; a failed attempt
+      # is never replaced by a later success. Keep each report independently.
+      - name: Repeat affected features
+        if: matrix.scope == 'focused'
+        env:
+          COMPOSER_PROCESS_TIMEOUT: 2700
+        run: |
+          mkdir -p reports/behat-comparison
+          status=0
+          for attempt in 1 2; do
+            echo "::group::$BROWSER comparison attempt $attempt"
+            composer ui-behat-test -- --tags='@album,@albums,@blog,@login,@navigation,@profile' || status=1
+            mv reports/behat "reports/behat-comparison/attempt-$attempt"
+            echo "::endgroup::"
+          done
+          exit "$status"
+
       - name: Behat Test Summary 📊
         if: always()
+        env:
+          SCOPE: ${{ matrix.scope }}
         run: |
-          python3 .github/scripts/test-summary.py \
-            --title "Behat Tests" \
-            --junit reports/behat/default.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$SCOPE" == full ]]; then
+            python3 .github/scripts/test-summary.py \
+              --title "Behat Tests" \
+              --junit reports/behat/default.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            for attempt in 1 2; do
+              python3 .github/scripts/test-summary.py \
+                --title "$BROWSER comparison attempt $attempt" \
+                --junit "reports/behat-comparison/attempt-$attempt/default.xml" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          fi
+
+      - name: Capture browser environment on failure
+        if: failure()
+        run: |
+          mkdir -p reports/behat
+          {
+            echo "BROWSER=$BROWSER HEADLESS=$HEADLESS"
+            if [[ "$BROWSER" == firefox ]]; then
+              firefox --version
+              "${GECKOWEBDRIVER}/geckodriver" --version
+            else
+              google-chrome --version
+              "${CHROMEWEBDRIVER}/chromedriver" --version
+            fi
+            free -m
+            df -h /dev/shm
+            ps -eo comm,rss,%cpu --sort=-rss | sed -n '1,30p'
+          } > reports/behat/browser-environment.txt
+          if [[ -f "${RUNNER_TEMP}/webdriver.log" ]]; then
+            cp "${RUNNER_TEMP}/webdriver.log" reports/behat/webdriver.log
+          fi
 
       - name: Upload Behat Reports 📊
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: behat-reports
-          path: reports/behat
+          name: behat-reports-${{ matrix.browser }}-${{ matrix.scope }}
+          path: |
+            reports/behat
+            reports/behat-comparison
           if-no-files-found: warn
