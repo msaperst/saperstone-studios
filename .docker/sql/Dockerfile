@@ -1,8 +1,9 @@
-FROM golang:1.26.10-bookworm AS gosu-builder
+FROM golang:1.26.11-bookworm AS gosu-builder
 
 # The official MySQL 8.0 image currently bundles gosu 1.19 built with an
 # unsupported Go standard library. Rebuild the same pinned gosu release with a
 # supported Go toolchain so the runtime image does not inherit those CVEs.
+# Go 1.26.11 includes the November 10, 2026 security fixes.
 ARG GOSU_COMMIT=6456aaa0f3c854d199d0f037f068eb97515b7513
 RUN git init /src/gosu && \
     git -C /src/gosu fetch --depth 1 https://github.com/tianon/gosu.git "$GOSU_COMMIT" && \

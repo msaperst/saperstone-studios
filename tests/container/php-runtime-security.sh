@@ -7,10 +7,10 @@ umask 077
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT HUP INT TERM
 
-# CVE-2026-109618 and CVE-2026-109619 require PHP 8.4.27 or newer.
+# November 19 security fixes, including CVE-2026-115560 and CVE-2026-129289.
 php -r '
-    if (PHP_VERSION_ID < 80427 || PHP_VERSION_ID >= 80500) {
-        fwrite(STDERR, "Expected patched PHP 8.4.27+; found " . PHP_VERSION . PHP_EOL);
+    if (PHP_VERSION_ID < 80428 || PHP_VERSION_ID >= 80500) {
+        fwrite(STDERR, "Expected patched PHP 8.4.28+; found " . PHP_VERSION . PHP_EOL);
         exit(1);
     }
     if (!extension_loaded("imagick")) {
