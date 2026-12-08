@@ -96,14 +96,14 @@ if (empty($imagePaths)) {
 if (!is_dir("../tmp/")) {
     mkdir("../tmp/");
 }
-$name = str_replace(['"', "'"], "", $album->getName());
-$myFile = "../tmp/$name " . date("Y-m-d H-i-s") . ".zip";
-
-$zipCommand = DownloadArchive::command($myFile, $imagePaths);
+$myFile = DownloadArchive::path($album->getName());
+$zipCommand = DownloadArchive::publishCommand($myFile, $imagePaths);
+$cleanupDelay = max(0, (int)getenv('CLEAN_UP_AFTER'));
+$cleanupCommand = sprintf('sleep %d; rm -f -- %s', $cleanupDelay, escapeshellarg($myFile));
 
 if (count($image_array) > 100) {
-    // Safely run in the background
-    system("$zipCommand > /dev/null 2>&1 &");
+    // Start retention only once a complete archive is ready.
+    system("($zipCommand && ($cleanupCommand)) > /dev/null 2>&1 &");
     $response ['message'] = "Due to the large number of images, this download will take a while. " .
         "Please enter your email to receive a link to the files once they are ready for download";
 } else {
@@ -116,17 +116,10 @@ if (count($image_array) > 100) {
         $sql->disconnect();
         exit();
     }
+    system("($cleanupCommand) > /dev/null 2>&1 &");
 }
 $response ['file'] = $myFile;
 echo json_encode($response);
-//remove our file after a specified amount of time
-$cleanupDelay = (int)getenv('CLEAN_UP_AFTER');
-$cmd = sprintf(
-    "bash -c 'sleep %d; rm -f \"$1\"' _ %s > /dev/null 2>&1 &",
-    $cleanupDelay,
-    escapeshellarg($myFile)
-);
-system($cmd);
 
 // update our user records table
 if ($systemUser->getId()) {

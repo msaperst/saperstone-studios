@@ -128,6 +128,31 @@ class DownloadSelectedImagesTest extends TestCase {
         }
     }
 
+    public function testSeparateSelectionsDoNotShareAnArchive(): void {
+        $all = $this->http->request('POST', 'api/download-selected-images.php', [
+            'form_params' => ['what' => 'all', 'album' => 997]
+        ]);
+        $single = $this->http->request('POST', 'api/download-selected-images.php', [
+            'form_params' => ['what' => '1', 'album' => 997]
+        ]);
+        self::assertSame(200, $all->getStatusCode());
+        self::assertSame(200, $single->getStatusCode());
+        $allPath = json_decode($all->getBody(), true)['file'];
+        $singlePath = json_decode($single->getBody(), true)['file'];
+        self::assertNotSame($allPath, $singlePath);
+
+        $zip = new ZipArchive();
+        $root = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR;
+        self::assertTrue($zip->open($root . substr($allPath, 3)));
+        self::assertSame(4, $zip->numFiles);
+        $zip->close();
+
+        self::assertTrue($zip->open($root . substr($singlePath, 3)));
+        self::assertSame(1, $zip->numFiles);
+        self::assertSame('file.1.png', $zip->statIndex(0)['name']);
+        $zip->close();
+    }
+
     public function testZipFailureDoesNotReturnDownloadLink(): void {
         // Flattening two distinct paths with the same basename makes zip fail.
         $root = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'content/albums/sample';
