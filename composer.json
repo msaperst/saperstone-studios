@@ -41,6 +41,6 @@
     "coverage-test": "export $(grep -v '^#' .env | xargs); XDEBUG_MODE=coverage vendor/bin/phpunit --configuration phpunit-ct.xml",
     "api-test": "export $(grep -v '^#' .env | xargs); vendor/bin/phpunit --configuration phpunit-api.xml",
     "http-page-test": "export $(grep -v '^#' .env | xargs); vendor/bin/phpunit --configuration phpunit-http-page.xml",
-    "ui-behat-test": "export $(grep -v '^#' .env | xargs); export HEADLESS=true; vendor/bin/behat"
+    "ui-behat-test": "export $(grep -v '^#' .env | xargs); export HEADLESS=\"${HEADLESS:-true}\"; vendor/bin/behat"
   }
 }

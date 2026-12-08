@@ -53,5 +53,15 @@ test('reinstallation updates step without duplicate listeners and bounds the tra
     assert.equal(events.length, 100);
     assert.equal(events[0].step, 11);
     assert.equal(events[99].trusted, false);
-    assert.equal(listeners.size, 9);
+    assert.equal(listeners.size, 11);
+});
+
+test('captures native pointer transitions even when no click occurs', () => {
+    const {context, listeners, input} = fixture();
+    vm.runInContext(source, context);
+    listeners.get('pointerover')({type: 'pointerover', target: input, isTrusted: true});
+    listeners.get('pointerout')({type: 'pointerout', target: input, isTrusted: true});
+    const events = JSON.parse(JSON.stringify(context.window.__behatInputTrace.events));
+    assert.deepEqual(events.map(event => event.type), ['pointerover', 'pointerout']);
+    assert.equal(events[0].target.id, 'password');
 });

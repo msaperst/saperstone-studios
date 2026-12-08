@@ -88,7 +88,7 @@ class BaseFeatureContext implements Context {
 
         // setup our webdriver instance
         $host = 'http://127.0.0.1:4444';
-        $headless = getenv('HEADLESS');
+        $headless = filter_var(getenv('HEADLESS'), FILTER_VALIDATE_BOOLEAN);
         if (getenv('BROWSER') == 'firefox') {
             $desiredCapabilities = DesiredCapabilities::firefox();
             $firefoxOptions = new FirefoxOptions();
@@ -244,6 +244,7 @@ class BaseFeatureContext implements Context {
                             url: window.location.pathname + window.location.search + window.location.hash,
                             readyState: document.readyState,
                             visibilityState: document.visibilityState,
+                            userAgent: navigator.userAgent,
                             hasFocus: document.hasFocus(),
                             viewport: {width: window.innerWidth, height: window.innerHeight},
                             activeElement: document.activeElement ? {

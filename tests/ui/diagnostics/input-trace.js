@@ -10,7 +10,7 @@
                 id: element.id || null
             } : null;
         }
-        for (const type of ['pointerdown', 'pointerup', 'click', 'keydown', 'keyup',
+        for (const type of ['pointerover', 'pointerout', 'pointerdown', 'pointerup', 'click', 'keydown', 'keyup',
             'input', 'change', 'focusin', 'focusout']) {
             document.addEventListener(type, function (event) {
                 trace.events.push({
