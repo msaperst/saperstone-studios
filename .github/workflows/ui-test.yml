@@ -107,6 +107,19 @@ jobs:
             --title "Behat Tests" \
             --junit reports/behat/default.xml | tee -a "$GITHUB_STEP_SUMMARY"
 
+      - name: Capture browser environment on failure
+        if: failure()
+        run: |
+          mkdir -p reports/behat
+          {
+            google-chrome --version
+            "${CHROMEWEBDRIVER}/chromedriver" --version
+            free -m
+            df -h /dev/shm
+            ps -eo comm,rss,%cpu --sort=-rss | head -30
+          } > reports/behat/browser-environment.txt
+          cp "${RUNNER_TEMP}/chromedriver.log" reports/behat/chromedriver.log
+
       - name: Upload Behat Reports 📊
         if: always()
         uses: actions/upload-artifact@v7

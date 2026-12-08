@@ -4,6 +4,7 @@ namespace ui\bootstrap;
 
 use Behat\Behat\Context\Context;
 use Behat\Behat\Hook\Scope\AfterScenarioScope;
+use Behat\Behat\Hook\Scope\BeforeStepScope;
 use Behat\Testwork\Tester\Result\TestResult;
 use Exception;
 use Facebook\WebDriver\Chrome\ChromeOptions;
@@ -13,6 +14,7 @@ use Facebook\WebDriver\Remote\DesiredCapabilities;
 use Facebook\WebDriver\Remote\RemoteWebDriver;
 use Facebook\WebDriver\Remote\WebDriverCapabilityType;
 use Facebook\WebDriver\WebDriverDimension;
+use Facebook\WebDriver\WebDriverBy;
 use Sql;
 use User;
 
@@ -138,15 +140,59 @@ class BaseFeatureContext implements Context {
     }
 
     /**
+     * @BeforeStep
+     */
+    public function observeBrowserInput(BeforeStepScope $scope): void {
+        if (!isset($this->driver)) {
+            return;
+        }
+        try {
+            $this->driver->executeScript(
+                file_get_contents(dirname(__DIR__) . '/diagnostics/input-trace.js'),
+                [$scope->getStep()->getLine()]
+            );
+        } catch (\Throwable $exception) {
+            error_log('Browser input observer unavailable: ' . $exception->getMessage());
+        }
+    }
+
+    /**
+     * On failure, exercise real WebDriver input on an isolated document after
+     * capturing application state. No retries or changes to the test result.
+     */
+    private function probeBrowserInput(): array {
+        $result = [];
+        try {
+            $html = '<!doctype html><title>WebDriver input probe</title>'
+                . '<button id="probe-button">Probe</button><input id="probe-input">'
+                . '<script>window.probeClicks = 0; document.getElementById("probe-button")'
+                . '.addEventListener("click", () => window.probeClicks++);</script>';
+            $this->driver->get('data:text/html;charset=utf-8,' . rawurlencode($html));
+            $this->driver->findElement(WebDriverBy::id('probe-button'))->click();
+            $result['clickDelivered'] = $this->driver->executeScript('return window.probeClicks === 1;');
+            $input = $this->driver->findElement(WebDriverBy::id('probe-input'));
+            $input->sendKeys('webdriver-probe');
+            $result['keysDelivered'] = $input->getAttribute('value') === 'webdriver-probe';
+        } catch (\Throwable $exception) {
+            $result['error'] = get_class($exception);
+        }
+        return $result;
+    }
+
+    /**
      * @AfterScenario
      * @param AfterScenarioScope $scope
      * @throws Exception
      */
     public function cleanup(AfterScenarioScope $scope): void {
-        if ($scope->getTestResult()->getResultCode() !== TestResult::PASSED) {
+        if (isset($this->driver) && $scope->getTestResult()->getResultCode() !== TestResult::PASSED) {
             $scenarioName = $scope->getFeature()->getTitle() . ' : ' . $scope->getScenario()->getTitle() . ' : ' . $scope->getScenario()->getLine();
             $safeScenarioName = preg_replace('/[^A-Za-z0-9._-]+/', '-', $scenarioName);
-            $this->driver->takeScreenshot(BaseFeatureContext::reportDir . 'screenshots' . DIRECTORY_SEPARATOR . $safeScenarioName . '.png');
+            try {
+                $this->driver->takeScreenshot(BaseFeatureContext::reportDir . 'screenshots' . DIRECTORY_SEPARATOR . $safeScenarioName . '.png');
+            } catch (\Throwable $exception) {
+                error_log('Browser screenshot unavailable: ' . $exception->getMessage());
+            }
             try {
                 $logs = $this->driver->manage()->getLog('browser');
                 file_put_contents(
@@ -187,15 +233,24 @@ class BaseFeatureContext implements Context {
                                 hovered: element.matches(':hover'),
                                 dataLoaded: element.getAttribute('data-loaded'),
                                 centerHit: center ? center.tagName.toLowerCase() + '.' +
-                                    String(center.className || '').replace(/\\s+/g, '.') : null,
+                                    String(center.className || '').replace(/\s+/g, '.') : null,
                                 listeners: Object.keys(events),
                                 clickListenerCount: events.click ? events.click.length : 0
                             };
                         }
-                        var album = window.album;
+                        // Named DOM elements can also appear as window.album.
+                        var album = window.album && Array.isArray(window.album.images) ? window.album : null;
                         return {
                             url: window.location.pathname + window.location.search + window.location.hash,
                             readyState: document.readyState,
+                            visibilityState: document.visibilityState,
+                            hasFocus: document.hasFocus(),
+                            viewport: {width: window.innerWidth, height: window.innerHeight},
+                            activeElement: document.activeElement ? {
+                                tag: document.activeElement.tagName,
+                                id: document.activeElement.id || null
+                            } : null,
+                            inputTrace: window.__behatInputTrace || null,
                             jqueryActiveRequests: jq ? jq.active : null,
                             favoriteClickEvents: window.__behatFavoriteClickEvents || [],
                             album: album ? {
@@ -261,10 +316,16 @@ class BaseFeatureContext implements Context {
             } catch (\Throwable $exception) {
                 error_log('Browser state unavailable: ' . $exception->getMessage());
             }
+            file_put_contents(
+                BaseFeatureContext::reportDir . 'screenshots' . DIRECTORY_SEPARATOR . $safeScenarioName . '.input-probe.json',
+                json_encode($this->probeBrowserInput(), JSON_PRETTY_PRINT)
+            );
         }
-        $this->driver->quit();
+        if (isset($this->driver)) {
+            $this->driver->quit();
+        }
         // if we created a new user
-        if ($this->user->getId() != '' && $this->deleteUser) {
+        if (isset($this->user) && $this->user->getId() != '' && $this->deleteUser) {
             $_SESSION ['hash'] = "1d7505e7f434a7713e84ba399e937191";
             $this->user->delete();
             unset($_SESSION ['hash']);
