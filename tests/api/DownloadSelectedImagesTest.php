@@ -54,9 +54,9 @@ class DownloadSelectedImagesTest extends TestCase {
             $this->sql->executeStatement("INSERT INTO `album_images` (`id`, `album`, `title`, `sequence`, `location`, `width`, `height`, `active`) VALUES ('998$counter', 998, '$file', $counter, '/albums/sample/$file', '600', '400', '1');");
             $this->sql->executeStatement("INSERT INTO `album_images` (`id`, `album`, `title`, `sequence`, `location`, `width`, `height`, `active`) VALUES ('999$counter', 999, '$file', $counter, '/albums/sample/$file', '600', '400', '1');");
             if ($counter != 4) {
-                touch(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "content/albums/sample/$file");
+                file_put_contents(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "content/albums/sample/$file", "preview $file");
                 chmod(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "content/albums/sample/$file", 0777);
-                touch(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "content/albums/sample/full/$file");
+                file_put_contents(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "content/albums/sample/full/$file", str_repeat("original $file", 1024));
                 chmod(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . "content/albums/sample/full/$file", 0777);
             }
             $counter++;
@@ -92,6 +92,85 @@ class DownloadSelectedImagesTest extends TestCase {
         system("rm -rf " . escapeshellarg(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'content/albums/sample'));
         system("rm -f " . escapeshellarg(dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'tmp/') . '*.zip');
         $this->sql->disconnect();
+    }
+
+    public function testDownloadAllStoresOriginalBytesAndSupportsSpaces(): void {
+        $root = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'content/albums/sample';
+        $name = 'file with spaces.png';
+        $original = str_repeat('full-resolution image bytes', 4096);
+        self::assertNotFalse(file_put_contents("$root/full/$name", $original));
+        self::assertNotFalse(file_put_contents("$root/$name", 'preview'));
+        $this->sql->executeStatement(
+            "UPDATE album_images SET location = ?, title = ? WHERE id = 9970 AND album = 997",
+            ["/albums/sample/$name", $name]
+        );
+
+        $response = $this->http->request('POST', 'api/download-selected-images.php', [
+            'form_params' => ['what' => 'all', 'album' => 997]
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        $body = json_decode($response->getBody(), true);
+        self::assertArrayHasKey('file', $body);
+        self::assertStringStartsWith('../tmp/', $body['file']);
+        $archivePath = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . substr($body['file'], 3);
+
+        $zip = new ZipArchive();
+        self::assertTrue($zip->open($archivePath));
+        try {
+            self::assertSame(4, $zip->numFiles);
+            self::assertSame($original, $zip->getFromName($name));
+            self::assertSame(str_repeat('original file.1.png', 1024), $zip->getFromName('file.1.png'));
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                self::assertSame(ZipArchive::CM_STORE, $zip->statIndex($i)['comp_method']);
+            }
+        } finally {
+            $zip->close();
+        }
+    }
+
+    public function testSeparateSelectionsDoNotShareAnArchive(): void {
+        $all = $this->http->request('POST', 'api/download-selected-images.php', [
+            'form_params' => ['what' => 'all', 'album' => 997]
+        ]);
+        $single = $this->http->request('POST', 'api/download-selected-images.php', [
+            'form_params' => ['what' => '1', 'album' => 997]
+        ]);
+        self::assertSame(200, $all->getStatusCode());
+        self::assertSame(200, $single->getStatusCode());
+        $allPath = json_decode($all->getBody(), true)['file'];
+        $singlePath = json_decode($single->getBody(), true)['file'];
+        self::assertNotSame($allPath, $singlePath);
+
+        $zip = new ZipArchive();
+        $root = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR;
+        self::assertTrue($zip->open($root . substr($allPath, 3)));
+        self::assertSame(4, $zip->numFiles);
+        $zip->close();
+
+        self::assertTrue($zip->open($root . substr($singlePath, 3)));
+        self::assertSame(1, $zip->numFiles);
+        self::assertSame('file.1.png', $zip->statIndex(0)['name']);
+        $zip->close();
+    }
+
+    public function testZipFailureDoesNotReturnDownloadLink(): void {
+        // Flattening two distinct paths with the same basename makes zip fail.
+        $root = dirname(__DIR__, 2) . DIRECTORY_SEPARATOR . 'content/albums/sample';
+        self::assertTrue(mkdir("$root/duplicate/full", 0755, true));
+        self::assertNotFalse(file_put_contents("$root/duplicate/full/file.0.png", 'another original'));
+        $this->sql->executeStatement(
+            "UPDATE album_images SET location = ? WHERE id = 9971 AND album = 997",
+            ['/albums/sample/duplicate/file.0.png']
+        );
+
+        $response = $this->http->request('POST', 'api/download-selected-images.php', [
+            'form_params' => ['what' => 'all', 'album' => 997]
+        ]);
+        self::assertSame(500, $response->getStatusCode());
+        $body = json_decode($response->getBody(), true);
+        self::assertSame('Unable to create the download archive. Please try again.', $body['error']);
+        self::assertArrayNotHasKey('file', $body);
+        CustomAsserts::assertEmailCount(0);
     }
 
     /**

@@ -1585,7 +1585,7 @@ Comment',
         );
 
         $albumName = preg_quote("Album $albumId", '#');
-        $pattern = "#https://saperstonestudios\\.com/tmp/($albumName \\d{4}-\\d{2}-\\d{2} \\d{2}-\\d{2}-\\d{2}\\.zip)#";
+        $pattern = "#https://saperstonestudios\\.com/tmp/($albumName \\d{4}-\\d{2}-\\d{2} \\d{2}-\\d{2}-\\d{2}\\.[a-f0-9]{32}\\.zip)#";
         Assert::assertSame(1, preg_match($pattern, $text, $matches), $text);
         Assert::assertStringContainsString(
             'This download will be available for the next 48 hours',
@@ -1601,6 +1601,9 @@ Comment',
         Assert::assertTrue($zip->open($zipPath) === true, 'The emailed download is not a valid ZIP');
         $expectedImageCount = (int) $this->albumFixtures[(int) $albumId]['images'];
         Assert::assertSame($expectedImageCount, $zip->numFiles);
+        for ($i = 0; $i < $zip->numFiles; $i++) {
+            Assert::assertSame(ZipArchive::CM_STORE, $zip->statIndex($i)['comp_method']);
+        }
         Assert::assertNotFalse($zip->locateName($this->fixtureImageFileName((int) $albumId, 1)));
         Assert::assertNotFalse($zip->locateName($this->fixtureImageFileName((int) $albumId, $expectedImageCount)));
         $zip->close();
