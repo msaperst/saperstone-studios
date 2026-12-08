@@ -95,6 +95,13 @@ class BaseFeatureContext implements Context {
             if ($headless) {
                 $firefoxOptions->addArguments(['-headless']);
             }
+            $firefoxOptions->setPreference('browser.download.folderList', 2);
+            $firefoxOptions->setPreference('browser.download.dir', $this->getDownloadDirectory());
+            $firefoxOptions->setPreference('browser.download.useDownloadDir', true);
+            $firefoxOptions->setPreference(
+                'browser.helperApps.neverAsk.saveToDisk',
+                'application/zip,application/x-zip-compressed,application/octet-stream'
+            );
             $desiredCapabilities->setCapability(FirefoxOptions::CAPABILITY, $firefoxOptions);
         } else {
             $desiredCapabilities = DesiredCapabilities::chrome();
