@@ -116,9 +116,11 @@ jobs:
             "${CHROMEWEBDRIVER}/chromedriver" --version
             free -m
             df -h /dev/shm
-            ps -eo comm,rss,%cpu --sort=-rss | head -30
+            ps -eo comm,rss,%cpu --sort=-rss | sed -n '1,30p'
           } > reports/behat/browser-environment.txt
-          cp "${RUNNER_TEMP}/chromedriver.log" reports/behat/chromedriver.log
+          if [[ -f "${RUNNER_TEMP}/chromedriver.log" ]]; then
+            cp "${RUNNER_TEMP}/chromedriver.log" reports/behat/chromedriver.log
+          fi
 
       - name: Upload Behat Reports 📊
         if: always()
