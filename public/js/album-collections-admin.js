@@ -24,7 +24,7 @@ function collectionActorId() {
 function collectionError(modal, xhr, fallback) {
     modal.find('.bootstrap-dialog-body').append(
         $('<div>').addClass('alert alert-danger')
-            .text(xhr && xhr.responseText ? xhr.responseText : fallback));
+            .text(xhr?.responseText || fallback));
 }
 
 function collectionReload() {
@@ -54,7 +54,7 @@ function saveCollectionMemberOrder(id, orderedIds, onSuccess, onError) {
     $.post('/api/reorder-collection.php', {
         collection: id,
         order: JSON.stringify(orderedIds)
-    }).done(onSuccess).fail(function (xhr) {
+    }).done(onSuccess).fail((xhr) => {
         onError(xhr.responseText || 'Unable to save album order.');
     });
 }
@@ -109,24 +109,23 @@ function openCreateCollectionDialog() {
             label: 'Create Collection',
             cssClass: 'btn-success',
             action: function (dialog) {
-                const button = this;
-                button.spin();
+                this.spin();
                 dialog.enableButtons(false);
                 $.post('/api/create-collection.php', {
                     name: $('#new-collection-name').val(),
                     description: $('#new-collection-description').val(),
                     date: $('#new-collection-date').val()
-                }).done(function (id) {
+                }).done((id) => {
                     if ($.isNumeric(id) && Number(id) > 0) {
                         collectionReload();
                         dialog.close();
                     } else {
-                        collectionError(button.closest('.modal-content'), null, 'Unable to create collection.');
+                        collectionError(this.closest('.modal-content'), null, 'Unable to create collection.');
                     }
-                }).fail(function (xhr) {
-                    collectionError(button.closest('.modal-content'), xhr, 'Unable to create collection.');
-                }).always(function () {
-                    button.stopSpin();
+                }).fail((xhr) => {
+                    collectionError(this.closest('.modal-content'), xhr, 'Unable to create collection.');
+                }).always(() => {
+                    this.stopSpin();
                     dialog.enableButtons(true);
                 });
             }
@@ -150,10 +149,9 @@ function confirmDeleteCollection(data, editDialog) {
             label: 'Delete Collection',
             cssClass: 'btn-danger',
             action: function (dialog) {
-                const button = this;
-                button.spin();
+                this.spin();
                 dialog.enableButtons(false);
-                $.post('/api/delete-collection.php', {id: data.id}).done(function () {
+                $.post('/api/delete-collection.php', {id: data.id}).done(() => {
                     dialog.close();
                     if (editDialog) editDialog.close();
                     if ($('#albums').length) {
@@ -162,10 +160,10 @@ function confirmDeleteCollection(data, editDialog) {
                         // The current URL is no longer valid after deletion.
                         window.location.assign('/user/index.php');
                     }
-                }).fail(function (xhr) {
-                    collectionError(button.closest('.modal-content'), xhr, 'Unable to delete collection.');
-                }).always(function () {
-                    button.stopSpin();
+                }).fail((xhr) => {
+                    collectionError(this.closest('.modal-content'), xhr, 'Unable to delete collection.');
+                }).always(() => {
+                    this.stopSpin();
                     dialog.enableButtons(true);
                 });
             }
@@ -185,7 +183,7 @@ function openAttachAlbumDialog(collection) {
     // authorized album-list API to populate exactly the same picker.
     $.get('/api/get-albums.php', function (result) {
         showAttachableAlbums(collection, result.data);
-    }, 'json').fail(function (xhr) {
+    }, 'json').fail((xhr) => {
         BootstrapDialog.alert(xhr.responseText || 'Unable to load available albums.');
     });
 }
@@ -212,19 +210,18 @@ function showAttachableAlbums(collection, albums) {
             label: 'Attach Album',
             cssClass: 'btn-success',
             action: function (dialog) {
-                const button = this;
-                button.spin();
+                this.spin();
                 dialog.enableButtons(false);
                 $.post('/api/set-album-parent.php', {
                     album: $('#collection-attach-album').val(),
                     parent: collection.id
-                }).done(function () {
+                }).done(() => {
                     collectionReload();
                     dialog.close();
-                }).fail(function (xhr) {
-                    collectionError(button.closest('.modal-content'), xhr, 'Unable to attach album.');
-                }).always(function () {
-                    button.stopSpin();
+                }).fail((xhr) => {
+                    collectionError(this.closest('.modal-content'), xhr, 'Unable to attach album.');
+                }).always(() => {
+                    this.stopSpin();
                     dialog.enableButtons(true);
                 });
             }
@@ -279,18 +276,17 @@ function confirmRemoveFromCollection(collection, child, onSuccess) {
             label: 'Remove from Collection',
             cssClass: 'btn-warning',
             action: function (dialog) {
-                const button = this;
-                button.spin();
+                this.spin();
                 dialog.enableButtons(false);
                 $.post('/api/set-album-parent.php', {
                     album: child.id, parent: ''
-                }).done(function () {
+                }).done(() => {
                     dialog.close();
                     onSuccess();
-                }).fail(function (xhr) {
-                    collectionError(button.closest('.modal-content'), xhr, 'Unable to remove album from collection.');
-                }).always(function () {
-                    button.stopSpin();
+                }).fail((xhr) => {
+                    collectionError(this.closest('.modal-content'), xhr, 'Unable to remove album from collection.');
+                }).always(() => {
+                    this.stopSpin();
                     dialog.enableButtons(true);
                 });
             }
@@ -324,8 +320,7 @@ function showEditCollectionDialog(data, role) {
         label: 'Save Details',
         cssClass: 'btn-success',
         action: function (dialog) {
-            const button = this;
-            button.spin();
+            this.spin();
             dialog.enableButtons(false);
             const fields = {
                 id: data.id,
@@ -336,13 +331,13 @@ function showEditCollectionDialog(data, role) {
             if (currentRole === 'admin') {
                 fields.code = $('#collection-code').val();
             }
-            $.post('/api/update-collection.php', fields).done(function () {
+            $.post('/api/update-collection.php', fields).done(() => {
                 updateCollectionPageDetails(fields);
                 dialog.close();
-            }).fail(function (xhr) {
-                collectionError(button.closest('.modal-content'), xhr, 'Unable to save collection.');
-            }).always(function () {
-                button.stopSpin();
+            }).fail((xhr) => {
+                collectionError(this.closest('.modal-content'), xhr, 'Unable to save collection.');
+            }).always(() => {
+                this.stopSpin();
                 dialog.enableButtons(true);
             });
         }
@@ -415,7 +410,7 @@ function showEditCollectionDialog(data, role) {
 function editCollection(id) {
     $.get('/api/get-collection.php', {id: id}, function (data) {
         showEditCollectionDialog(data);
-    }, 'json').fail(function (xhr) {
+    }, 'json').fail((xhr) => {
         BootstrapDialog.alert(xhr.responseText || 'Unable to load collection.');
     });
 }

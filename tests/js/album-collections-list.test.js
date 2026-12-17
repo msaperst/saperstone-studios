@@ -98,3 +98,56 @@ test('admin child rows provide a direct edit control; non-admin rows do not', ()
     assert.ok(!nonAdmin.appended.flatMap(cell => cell.appended)
         .some(item => item.hasClass && item.hasClass('collection-child-edit-album')));
 });
+
+
+test('child row ordering posts the IDs from the rendered order', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const list = environment.element('__collection_order__');
+    list.children = () => ({
+        map: callback => ({
+            get: () => [
+                callback.call(environment.element('__first__').attr('data-child-id', '44')),
+                callback.call(environment.element('__second__').attr('data-child-id', '43'))
+            ]
+        })
+    });
+    assert.deepEqual(Array.from(context.collectionOrderIds(list)), [44, 43]);
+    environment.queuePost('/api/reorder-collection.php', {type: 'success', data: ''});
+    context.saveCollectionOrder(12, list, environment.element('__holder__'));
+    assert.equal(environment.calls.post.at(-1).data.order, '[44,43]');
+});
+
+test('collection child loads display an error rather than exposing a blank table', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const holder = environment.element('__holder__');
+    environment.queueGet('/api/get-collection.php', {
+        type: 'failure', xhr: {responseText: 'Collection unavailable'}
+    });
+    context.renderCollectionChildren(12, holder);
+    assert.equal(environment.calls.get.at(-1).url, '/api/get-collection.php');
+    assert.equal(holder.appended.length, 1);
+    assert.equal(holder.appended[0].text(), 'Collection unavailable');
+});
+
+test('collection child list renders authorized rows and sortable controls', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const holder = environment.element('__holder__');
+    context.collectionRole = () => 'admin';
+    context.collectionActorId = () => 5;
+    context.collectionCanOrganize = () => true;
+    environment.queueGet('/api/get-collection.php', {
+        type: 'success',
+        data: {id: 12, owner: 5, shared: false, children: [
+            {id: 44, name: 'Bimah', imageCount: 2, thumbsCreated: true}
+        ]}
+    });
+    context.renderCollectionChildren(12, holder);
+    assert.equal(holder.appended.length, 1);
+    const table = holder.appended[0].appended[0];
+    const tbody = table.appended.find(item => item.tagName === 'tbody');
+    assert.ok(tbody);
+    assert.equal(tbody.appended.length, 1);
+    assert.equal(tbody.sortableOptions.axis, 'y');
+    assert.equal(typeof tbody.sortableOptions.update, 'function');
+    assert.equal(typeof tbody.delegatedHandlers.get('click .collection-move-up, .collection-move-down'), 'function');
+});

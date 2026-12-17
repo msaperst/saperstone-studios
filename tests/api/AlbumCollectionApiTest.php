@@ -432,4 +432,98 @@ class AlbumCollectionApiTest extends TestCase {
         self::assertSame(2, $this->sql->getRowCount('SELECT id FROM albums WHERE id IN (98861, 98862)'));
         self::assertNull($this->sql->getRow('SELECT parent FROM albums WHERE id = 98861')['parent']);
     }
+
+    public function testEveryCollectionMutationRejectsUnsupportedMethods(): void {
+        foreach ([
+            'create-collection.php', 'update-collection.php',
+            'delete-collection.php', 'reorder-collection.php',
+            'set-album-parent.php', 'set-album-cover.php'
+        ] as $endpoint) {
+            $response = $this->http->request('GET', 'api/' . $endpoint, [
+                'cookies' => $this->role('admin'), 'http_errors' => false
+            ]);
+            self::assertSame(405, $response->getStatusCode(), $endpoint);
+            self::assertSame('POST', $response->getHeaderLine('Allow'), $endpoint);
+        }
+    }
+
+    public function testEveryCollectionMutationRejectsCrossOriginRequestsWithoutChanges(): void {
+        $before = $this->sql->getRow('SELECT name, code, parent FROM albums WHERE id = 98861');
+        $requests = [
+            'create-collection.php' => ['name' => 'CSRF collection'],
+            'update-collection.php' => ['id' => 98860, 'name' => 'CSRF update'],
+            'delete-collection.php' => ['id' => 98860],
+            'reorder-collection.php' => ['collection' => 98860, 'order' => '[98862,98861]'],
+            'set-album-parent.php' => ['album' => 98861, 'parent' => ''],
+            'set-album-cover.php' => ['album' => 98861, 'image' => '']
+        ];
+        foreach ($requests as $endpoint => $form) {
+            $response = $this->http->request('POST', 'api/' . $endpoint, [
+                'cookies' => $this->role('admin'),
+                'headers' => ['Origin' => 'https://attacker.example', 'X-CSRF-Token' => 'invalid'],
+                'form_params' => $form,
+                'http_errors' => false
+            ]);
+            self::assertSame(403, $response->getStatusCode(), $endpoint);
+        }
+        self::assertSame($before, $this->sql->getRow(
+            'SELECT name, code, parent FROM albums WHERE id = 98861'
+        ));
+        self::assertNotNull($this->sql->getRow('SELECT id FROM albums WHERE id = 98860'));
+    }
+
+    public function testReorderRejectsMalformedPayloadsWithoutChangingPersistedOrder(): void {
+        foreach (['not-json', '{}', '{"0":98861}', '"98861"', '[98861,"98862"]', '[98861,98861]', '[]'] as $value) {
+            $response = $this->http->request('POST', 'api/reorder-collection.php', [
+                'cookies' => $this->role('admin'),
+                'form_params' => ['collection' => 98860, 'order' => $value],
+                'http_errors' => false
+            ]);
+            self::assertSame(400, $response->getStatusCode(), $value);
+        }
+        self::assertSame([98861, 98862], array_map('intval', array_column(
+            $this->sql->getRows('SELECT id FROM albums WHERE parent = 98860 ORDER BY collectionOrder'), 'id'
+        )));
+    }
+
+    public function testCollectionReadsAndMutationsRejectIncorrectTargets(): void {
+        foreach (['get-collection.php?id=98861', 'get-collection.php?id=999999'] as $url) {
+            $response = $this->http->request('GET', 'api/' . $url, [
+                'cookies' => $this->role('admin'), 'http_errors' => false
+            ]);
+            self::assertSame(400, $response->getStatusCode(), $url);
+        }
+        foreach ([
+            ['delete-collection.php', ['id' => 98861]],
+            ['update-collection.php', ['id' => 98861, 'name' => 'Denied']]
+        ] as [$url, $params]) {
+            $response = $this->http->request('POST', 'api/' . $url, [
+                'cookies' => $this->role('admin'), 'form_params' => $params,
+                'http_errors' => false
+            ]);
+            self::assertSame(400, $response->getStatusCode(), $url);
+        }
+        self::assertNotNull($this->sql->getRow('SELECT id FROM albums WHERE id = 98861'));
+    }
+
+    public function testCoverCandidatePaginationValidationDoesNotLeakImages(): void {
+        foreach (['-1', 'abc'] as $start) {
+            $response = $this->http->request('GET',
+                'api/get-cover-candidates.php?album=98861&start=' . $start, [
+                    'cookies' => $this->role('admin'), 'http_errors' => false
+                ]);
+            self::assertSame(400, $response->getStatusCode(), $start);
+        }
+        foreach (['0', '61', 'abc'] as $count) {
+            $response = $this->http->request('GET',
+                'api/get-cover-candidates.php?album=98861&count=' . $count, [
+                    'cookies' => $this->role('admin'), 'http_errors' => false
+                ]);
+            self::assertSame(400, $response->getStatusCode(), $count);
+        }
+        $denied = $this->http->request('GET', 'api/get-cover-candidates.php?album=98861', [
+            'http_errors' => false
+        ]);
+        self::assertSame(403, $denied->getStatusCode());
+    }
 }

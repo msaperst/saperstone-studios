@@ -19,49 +19,57 @@ final class AlbumCoverFile {
         bool $completedMigration,
         ?string $storageRoot = null
     ): ?array {
-        if ($albumLocation === '') {
+        $folder = self::albumFolder($albumLocation, $storageRoot);
+        if ($folder === null) {
+            return null;
+        }
+        $filename = basename(str_replace('\\\\', '/', $imageLocation));
+        if ($filename === '' || $filename === '.' || $filename === '..') {
+            return null;
+        }
+
+        $thumbnail = self::thumbnailDerivative($folder, $filename);
+        return $thumbnail ?? ($completedMigration
+            ? self::migratedDerivative($folder, $filename)
+            : null);
+    }
+
+    private static function albumFolder(string $location, ?string $storageRoot): ?string {
+        if ($location === '') {
             return null;
         }
         $root = realpath($storageRoot ?? dirname(__DIR__) . '/public/albums');
         if ($root === false) {
             return null;
         }
-        $folder = realpath($root . DIRECTORY_SEPARATOR . $albumLocation);
-        if ($folder === false || !str_starts_with($folder, $root . DIRECTORY_SEPARATOR)) {
-            return null;
-        }
-        $filename = basename(str_replace('\\', '/', $imageLocation));
-        if ($filename === '' || $filename === '.' || $filename === '..') {
-            return null;
-        }
+        $folder = realpath($root . DIRECTORY_SEPARATOR . $location);
+        return $folder !== false && str_starts_with($folder, $root . DIRECTORY_SEPARATOR)
+            ? $folder : null;
+    }
 
+    /** @return array{path: string, mime: string}|null */
+    private static function thumbnailDerivative(string $folder, string $filename): ?array {
         foreach ([400, 800, 1200] as $maxDimension) {
             $thumbs = self::containedDirectory($folder, $folder . '/thumbs/' . $maxDimension);
-            if ($thumbs === null) {
-                continue;
-            }
-            $derivative = self::imageFile($thumbs, $filename, $maxDimension);
-            if ($derivative !== null) {
-                return $derivative;
+            if ($thumbs !== null) {
+                $derivative = self::imageFile($thumbs, $filename, $maxDimension);
+                if ($derivative !== null) {
+                    return $derivative;
+                }
             }
         }
+        return null;
+    }
 
-        if (!$completedMigration) {
-            return null;
-        }
-
-        // A completed thumbnail migration backs up the original in full/
-        // and leaves a processed 1600px derivative at the album root.
-        // An original-only album (or a partially completed migration)
-        // cannot satisfy both guards.
+    /** @return array{path: string, mime: string}|null */
+    private static function migratedDerivative(string $folder, string $filename): ?array {
+        // Never serve an unprocessed original even if thumbsCreated is set.
         $full = self::containedDirectory($folder, $folder . '/full');
         $original = $full === null ? null : self::containedFile($full, $filename);
         $webDerivative = self::containedFile($folder, $filename);
         if ($original === null || $webDerivative === null) {
             return null;
         }
-        // A status flag alone is not proof of completed processing: legacy
-        // migrations could have a backed-up but unchanged public original.
         if (filesize($original) === filesize($webDerivative)
             && hash_file('sha256', $original) === hash_file('sha256', $webDerivative)) {
             return null;
@@ -89,15 +97,18 @@ final class AlbumCoverFile {
         if ($path === null || filesize($path) === 0) {
             return null;
         }
+        $mime = self::verifiedMime($path, $limit);
+        return $mime === null ? null : ['path' => $path, 'mime' => $mime];
+    }
+
+    private static function verifiedMime(string $path, int $limit): ?string {
         $dimensions = @getimagesize($path);
         if ($dimensions === false || max($dimensions[0], $dimensions[1]) > $limit) {
             return null;
         }
         $mime = $dimensions['mime'] ?? '';
-        if (!in_array($mime, self::MIME_TYPES, true)
-            || (new finfo(FILEINFO_MIME_TYPE))->file($path) !== $mime) {
-            return null;
-        }
-        return ['path' => $path, 'mime' => $mime];
+        return in_array($mime, self::MIME_TYPES, true)
+            && (new finfo(FILEINFO_MIME_TYPE))->file($path) === $mime
+            ? $mime : null;
     }
 }

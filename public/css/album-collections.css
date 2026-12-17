@@ -3,10 +3,6 @@
 .album-collection-card {
     margin-bottom: 20px;
 }
-.album-collection-link {
-    display: block;
-    text-decoration: none;
-}
 .album-collection-cover {
     width: 100%;
     aspect-ratio: 4 / 3;
@@ -25,6 +21,8 @@
 /* The view link and admin-only edit button are separate controls, never
    nested interactive elements. Keep gallery cards at a consistent height. */
 .album-collection-link {
+    display: block;
+    text-decoration: none;
     margin-bottom: 0;
     border-bottom: 0;
     border-bottom-left-radius: 0;

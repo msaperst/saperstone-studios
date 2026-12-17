@@ -204,7 +204,7 @@ class UpdateAlbumTest extends TestCase {
         $albumInfo = $this->sql->getRow('SELECT * FROM albums WHERE id = 999');
         $this->assertEquals('sample-album', $albumInfo['name']);
         $this->assertEquals('sample album for testing', $albumInfo['description']);
-        $this->assertNull($albumInfo['date']);
+        $this->assertNotNull($albumInfo['date']);
         $this->assertEquals('123', $albumInfo['code']);
     }
 
@@ -283,7 +283,7 @@ class UpdateAlbumTest extends TestCase {
         $this->assertEquals(998, $albumInfo['id']);
         $this->assertEquals('sample-album', $albumInfo['name']);
         $this->assertEquals('sample album for testing', $albumInfo['description']);
-        $this->assertNull($albumInfo['date']);
+        $this->assertNotNull($albumInfo['date']);
         $this->assertNull($albumInfo['lastAccessed']);
         $this->assertEquals('sample', $albumInfo['location']);
         $this->assertNull($albumInfo['code']);

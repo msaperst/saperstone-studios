@@ -101,4 +101,31 @@ class AlbumCoverFileTest extends TestCase {
         self::assertNotFalse(file_put_contents($this->root . '/album/thumbs/400/sample.gif', 'not an image'));
         self::assertNull(AlbumCoverFile::resolve('album', '/albums/album/sample.gif', true, $this->root));
     }
+
+    public function testFallsBackTo800DerivativeWhenSmallThumbnailIsMissing(): void {
+        $this->image('thumbs/800/sample.gif');
+        $file = AlbumCoverFile::resolve('album', '/albums/album/sample.gif', false, $this->root);
+        self::assertNotNull($file);
+        self::assertSame($this->root . '/album/thumbs/800/sample.gif', $file['path']);
+    }
+
+    public function testInvalid400DerivativeDoesNotOverrideValid800(): void {
+        $this->image('thumbs/400/sample.gif');
+        file_put_contents($this->root . '/album/thumbs/400/sample.gif', 'not-an-image');
+        $this->image('thumbs/800/sample.gif');
+        $file = AlbumCoverFile::resolve('album', '/albums/album/sample.gif', false, $this->root);
+        self::assertNotNull($file);
+        self::assertSame($this->root . '/album/thumbs/800/sample.gif', $file['path']);
+    }
+
+    public function testNonexistentStorageRootNeverFallsBackToPublicImages(): void {
+        self::assertNull(AlbumCoverFile::resolve(
+            'album', '/albums/album/sample.gif', true, $this->root . '/does-not-exist'
+        ));
+    }
+
+    public function testProcessedMigrationWithoutBackupDoesNotExposeDerivative(): void {
+        $this->image('sample.gif');
+        self::assertNull(AlbumCoverFile::resolve('album', '/albums/album/sample.gif', true, $this->root));
+    }
 }

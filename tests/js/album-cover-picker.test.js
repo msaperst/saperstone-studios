@@ -86,3 +86,48 @@ test('missing protected thumbnails display a clear non-selectable fallback inste
     assert.match(choices[0].text(), /Generate thumbnails/i);
     assert.equal(choices[0].handlers.has('click'), false);
 });
+
+
+test('cover picker presents API failures without closing the dialog', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    context.openAlbumCoverPicker(27);
+    const dialog = environment.createDialog();
+    environment.queueGet('/api/get-cover-candidates.php', {
+        type: 'failure', xhr: {responseText: 'Preview unavailable'}
+    });
+    environment.dialogs.at(-1).onshown(dialog);
+    assert.equal(environment.element('#album-cover-error').text(), 'Preview unavailable');
+    assert.equal(dialog.closed, false);
+    environment.queuePost('/api/set-album-cover.php', {
+        type: 'failure', xhr: {responseText: 'Access denied'}
+    });
+    context.saveAlbumCoverChoice(27, 211, dialog);
+    assert.equal(environment.element('#album-cover-error').text(), 'Access denied');
+    assert.equal(dialog.closed, false);
+});
+
+test('successful cover choice refreshes the existing album table', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.queuePost('/api/set-album-cover.php', {type: 'success', data: ''});
+    const dialog = environment.createDialog();
+    context.saveAlbumCoverChoice(27, 211, dialog);
+    assert.equal(environment.calls.reload.length, 1);
+    assert.equal(dialog.closed, true);
+});
+
+test('cover picker paginates and disables repeated load-more clicks', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const dialog = environment.createDialog();
+    environment.queueGet('/api/get-cover-candidates.php', {
+        type: 'success', data: {candidates: [], nextStart: 36}
+    });
+    context.loadCoverCandidatePage(27, 0, dialog);
+    const more = environment.element('#album-cover-options').appended.at(-1);
+    assert.equal(more.text(), 'Load More Photos');
+    environment.queueGet('/api/get-cover-candidates.php', {
+        type: 'success', data: {candidates: [], nextStart: null}
+    });
+    more.trigger('click');
+    assert.equal(more.prop('disabled'), true);
+    assert.equal(environment.calls.get.at(-1).data.start, 36);
+});

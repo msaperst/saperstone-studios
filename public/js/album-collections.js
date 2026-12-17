@@ -2,8 +2,8 @@
 // thumbnails as backgrounds, consistent with the existing album image grid.
 function initCollectionCovers() {
     $('.album-collection-cover[data-cover-url]').each(function () {
-        var cover = $(this);
-        var path = cover.attr('data-cover-url');
+        const cover = $(this);
+        const path = cover.attr('data-cover-url');
         if (path) {
             cover.css('background-image', 'url("' + path + '")');
         }

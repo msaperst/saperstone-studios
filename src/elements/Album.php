@@ -286,49 +286,56 @@ class Album {
     public function resolveCoverImage(?int $candidateId = null): ?array {
         $sql = new Sql();
         try {
-            if ($candidateId !== null) {
-                if ($this->isCollection) {
-                    $user = User::fromSystem();
-                    $ownerFilter = $user->isAdmin() ? '' : ' AND a.owner = ?';
-                    $params = [$candidateId, $this->id];
-                    if (!$user->isAdmin()) {
-                        $params[] = $user->getId();
-                    }
-                    return $sql->getRow(
-                        'SELECT ai.id, ai.album, ai.location, a.location AS albumLocation
-                         FROM album_images ai JOIN albums a ON a.id = ai.album
-                         WHERE ai.id = ? AND a.parent = ?' . $ownerFilter,
-                        $params
-                    );
-                }
-                return $sql->getRow(
-                    'SELECT ai.id, ai.album, ai.location, a.location AS albumLocation
-                     FROM album_images ai JOIN albums a ON a.id = ai.album
-                     WHERE ai.id = ? AND ai.album = ?',
-                    [$candidateId, $this->id]
-                );
-            }
-            if ($this->isCollection) {
-                return $sql->getRow(
-                    'SELECT ai.id, ai.album, ai.location, child.location AS albumLocation
-                     FROM album_images ai
-                     JOIN albums child ON child.id = ai.album
-                     WHERE child.parent = ?
-                     ORDER BY child.collectionOrder, child.id,
-                              (ai.id = child.coverImage) DESC, ai.sequence, ai.id LIMIT 1',
-                    [$this->id]
-                );
+            return $candidateId === null
+                ? $this->resolveDefaultCover($sql)
+                : $this->resolveCoverCandidate($sql, $candidateId);
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    private function resolveCoverCandidate(Sql $sql, int $candidateId): ?array {
+        if ($this->isCollection) {
+            $user = User::fromSystem();
+            $ownerFilter = $user->isAdmin() ? '' : ' AND a.owner = ?';
+            $params = [$candidateId, $this->id];
+            if (!$user->isAdmin()) {
+                $params[] = $user->getId();
             }
             return $sql->getRow(
                 'SELECT ai.id, ai.album, ai.location, a.location AS albumLocation
                  FROM album_images ai JOIN albums a ON a.id = ai.album
-                 WHERE ai.album = ?
-                 ORDER BY (ai.id = ?) DESC, ai.sequence, ai.id LIMIT 1',
-                [$this->id, $this->coverImage]
+                 WHERE ai.id = ? AND a.parent = ?' . $ownerFilter,
+                $params
             );
-        } finally {
-            $sql->disconnect();
         }
+        return $sql->getRow(
+            'SELECT ai.id, ai.album, ai.location, a.location AS albumLocation
+             FROM album_images ai JOIN albums a ON a.id = ai.album
+             WHERE ai.id = ? AND ai.album = ?',
+            [$candidateId, $this->id]
+        );
+    }
+
+    private function resolveDefaultCover(Sql $sql): ?array {
+        if ($this->isCollection) {
+            return $sql->getRow(
+                'SELECT ai.id, ai.album, ai.location, child.location AS albumLocation
+                 FROM album_images ai
+                 JOIN albums child ON child.id = ai.album
+                 WHERE child.parent = ?
+                 ORDER BY child.collectionOrder, child.id,
+                          (ai.id = child.coverImage) DESC, ai.sequence, ai.id LIMIT 1',
+                [$this->id]
+            );
+        }
+        return $sql->getRow(
+            'SELECT ai.id, ai.album, ai.location, a.location AS albumLocation
+             FROM album_images ai JOIN albums a ON a.id = ai.album
+             WHERE ai.album = ?
+             ORDER BY (ai.id = ?) DESC, ai.sequence, ai.id LIMIT 1',
+            [$this->id, $this->coverImage]
+        );
     }
 
     /**
