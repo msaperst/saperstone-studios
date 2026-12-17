@@ -171,3 +171,30 @@ Feature: Organizational parent and child albums
     Then the collection editor lists album 99998 before album 99999
     When I reload the page
     Then the collection card for album 99998 precedes album 99999
+
+  Scenario: Creating a collection immediately opens its edit dialog
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    When I am on the "user/" page
+    And I create a collection named "Behat New Collection" from the albums page
+    Then I see the existing "Edit Collection" management dialog
+    When I set the new collection code to "NEWCOLLECTIONCODE"
+
+  Scenario: Admin filters and attaches multiple albums without losing the filter
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And a collection named "Mitzvah" exists
+    And album 99999 exists with 16 images
+    And album 99998 exists with 0 images
+    When I am on the "user/collection.php?collection=98875" page
+    And I open the collection editor from its page
+    And I open the filtered album attachment picker
+    And I filter the available albums by "Album 99999"
+    And I attach album 99999 from the filtered picker
+    Then the album filter still reads "Album 99999"
+    When I filter the available albums by "Album 99998"
+    And I attach album 99998 from the filtered picker
+    Then the album filter still reads "Album 99998"
+    When I finish attaching albums
+    Then gallery 99999 appears on the collection landing page
+    And gallery 99998 appears on the collection landing page

@@ -117,8 +117,8 @@ function openCreateCollectionDialog() {
                     date: $('#new-collection-date').val()
                 }).done((id) => {
                     if ($.isNumeric(id) && Number(id) > 0) {
-                        collectionReload();
                         dialog.close();
+                        editCollection(Number(id), true);
                     } else {
                         collectionError(this.closest('.modal-content'), null, 'Unable to create collection.');
                     }
@@ -188,36 +188,83 @@ function openAttachAlbumDialog(collection) {
     });
 }
 
-function showAttachableAlbums(collection, albums) {
-    const rows = albums.filter(function (row) {
-        return !row.isCollection && !row.parent &&
-            (collectionRole() === 'admin' || Number(row.owner) === Number(collectionActorId()));
+// Search client-side within the albums the server already authorized. Keep
+// the search field intact after each successful attachment so admins can add
+// several matching albums without reopening a 1,500-item picker.
+function filterAttachableAlbums(albums, query) {
+    const normalized = String(query || '').trim().toLocaleLowerCase();
+    return albums.filter(row => String(row.name).toLocaleLowerCase().includes(normalized));
+}
+
+function renderAttachableAlbumOptions(rows, query) {
+    const select = $('#collection-attach-album').empty();
+    const matches = filterAttachableAlbums(rows, query);
+    select.append($('<option>').val('').text(matches.length
+        ? 'Select an album' : 'No matching albums'));
+    matches.slice(0, 100).forEach(row => {
+        select.append($('<option>').val(String(row.id)).text(row.name));
     });
+    select.prop('disabled', !matches.length);
+    $('#collection-attach-count').text(matches.length > 100
+        ? 'Showing first 100 of ' + matches.length + ' matches — type to narrow the results.'
+        : matches.length + ' matching albums');
+}
+
+function showAttachableAlbums(collection, albums) {
+    const rows = albums.filter(row =>
+        !row.isCollection && !row.parent &&
+        (collectionRole() === 'admin' || Number(row.owner) === Number(collectionActorId())));
+    let attached = false;
     BootstrapDialog.show({
         draggable: true,
         title: 'Attach Existing Album',
         message: function () {
             const holder = $('<div>');
+            holder.append($('<label>').attr('for', 'collection-attach-filter').text('Filter albums'));
+            holder.append($('<input>').attr({
+                id: 'collection-attach-filter',
+                type: 'search',
+                autocomplete: 'off',
+                placeholder: 'Search by album name'
+            }).addClass('form-control'));
             holder.append($('<label>').attr('for', 'collection-attach-album').text('Choose an album'));
-            const select = $('<select>').attr('id', 'collection-attach-album').addClass('form-control');
-            rows.forEach(function (row) {
-                select.append($('<option>').val(String(row.id)).text(row.name));
-            });
-            holder.append(select);
+            holder.append($('<select>').attr('id', 'collection-attach-album').addClass('form-control'));
+            holder.append($('<p>').attr('id', 'collection-attach-count')
+                .addClass('help-block').attr('aria-live', 'polite'));
+            holder.append($('<p>').attr('id', 'collection-attach-status')
+                .addClass('help-block').attr('role', 'status'));
             return holder;
+        },
+        onshown: function () {
+            $('#collection-attach-filter').on('input', function () {
+                renderAttachableAlbumOptions(rows, $(this).val());
+            });
+            renderAttachableAlbumOptions(rows, '');
+            $('#collection-attach-filter').trigger('focus');
+        },
+        onhidden: function () {
+            if (attached) collectionReload();
         },
         buttons: [{
             label: 'Attach Album',
             cssClass: 'btn-success',
             action: function (dialog) {
+                const selectedId = Number($('#collection-attach-album').val());
+                if (!selectedId || !rows.some(row => Number(row.id) === selectedId)) {
+                    $('#collection-attach-status').text('Choose an available album first.');
+                    return;
+                }
                 this.spin();
                 dialog.enableButtons(false);
                 $.post('/api/set-album-parent.php', {
-                    album: $('#collection-attach-album').val(),
+                    album: selectedId,
                     parent: collection.id
                 }).done(() => {
-                    collectionReload();
-                    dialog.close();
+                    const index = rows.findIndex(row => Number(row.id) === selectedId);
+                    rows.splice(index, 1);
+                    attached = true;
+                    $('#collection-attach-status').text('Album added. You can add another or close this dialog.');
+                    renderAttachableAlbumOptions(rows, $('#collection-attach-filter').val());
                 }).fail((xhr) => {
                     collectionError(this.closest('.modal-content'), xhr, 'Unable to attach album.');
                 }).always(() => {
@@ -226,7 +273,7 @@ function showAttachableAlbums(collection, albums) {
                 });
             }
         }, {
-            label: 'Cancel',
+            label: 'Done',
             action: function (dialog) { dialog.close(); }
         }]
     });
@@ -297,7 +344,7 @@ function confirmRemoveFromCollection(collection, child, onSuccess) {
     });
 }
 
-function showEditCollectionDialog(data, role) {
+function showEditCollectionDialog(data, role, refreshAfterClose = false) {
     const currentRole = role || collectionRole();
     const canOrganize = collectionCanOrganize(data, currentRole, collectionActorId());
     const actions = [];
@@ -395,6 +442,9 @@ function showEditCollectionDialog(data, role) {
             return fields + collectionMembersMarkup(data, canOrganize);
         },
         buttons: actions,
+        onhidden: function () {
+            if (refreshAfterClose) collectionReload();
+        },
         onshown: function (dialog) {
             if (!canOrganize) {
                 return;
@@ -412,11 +462,12 @@ function showEditCollectionDialog(data, role) {
     });
 }
 
-function editCollection(id) {
+function editCollection(id, refreshAfterClose = false) {
     $.get('/api/get-collection.php', {id: id}, function (data) {
-        showEditCollectionDialog(data);
+        showEditCollectionDialog(data, undefined, refreshAfterClose);
     }, 'json').fail((xhr) => {
         BootstrapDialog.alert(xhr.responseText || 'Unable to load collection.');
+        if (refreshAfterClose) collectionReload();
     });
 }
 

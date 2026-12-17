@@ -13,6 +13,9 @@ test('collection management opens the shared Bootstrap create dialog', () => {
 test('collection creation calls the API and refreshes the existing album list', () => {
     const {context, environment} = createAlbumContext(scriptPath);
     environment.queuePost('/api/create-collection.php', {type: 'success', data: '27'});
+    environment.queueGet('/api/get-collection.php', {
+        type: 'success', data: {id: 27, name: 'Family Mitzvah', owner: 5, shared: false, children: []}
+    });
     environment.element('#new-collection-name').val('Family Mitzvah');
     environment.element('#new-collection-description').val('Celebration');
     environment.element('#new-collection-date').val('2026-10-28');
@@ -29,6 +32,12 @@ test('collection creation calls the API and refreshes the existing album list', 
             date: '2026-10-28'
         }
     });
+    assert.equal(environment.calls.reload.length, 0);
+    assert.equal(environment.calls.get.at(-1).url, '/api/get-collection.php');
+    const editConfig = environment.dialogs.at(-1);
+    assert.equal(editConfig.title, 'Edit Collection');
+    assert.equal(editConfig.message().includes('collection-code'), true);
+    editConfig.onhidden();
     assert.equal(environment.calls.reload.length, 1);
 });
 
@@ -427,6 +436,7 @@ test('failed create-collection response keeps the dialog open and restores contr
 test('attaching an album reports server errors instead of refreshing the page', () => {
     const {context, environment} = createAlbumContext(scriptPath);
     context.showAttachableAlbums({id: 27}, [{id: 41, name: 'Photo Booth'}]);
+    environment.dialogs.at(-1).onshown();
     environment.element('#collection-attach-album').val('41');
     environment.queuePost('/api/set-album-parent.php', {
         type: 'failure', xhr: {responseText: 'Album belongs to another collection'}
@@ -529,10 +539,13 @@ test('collection attachment picker filters out collections and already attached 
         {id: 43, name: 'Already attached', owner: 4, parent: 27},
         {id: 44, name: 'Collection', owner: 4, isCollection: true}
     ]);
-    const content = environment.dialogs.at(-1).message();
+    const config = environment.dialogs.at(-1);
+    const content = config.message();
+    assert.ok(content.appended.find(node => node.tagName === 'input'));
     const select = content.appended.find(node => node.tagName === 'select');
     assert.ok(select);
-    assert.deepEqual(select.appended.map(option => option.val()), ['41']);
+    config.onshown();
+    assert.deepEqual(environment.element('#collection-attach-album').appended.map(option => option.val()), ['', '41']);
 });
 
 test('collection loading uses existing table rows for attachment on the albums page', () => {
@@ -611,4 +624,109 @@ test('member controls are registered before modal shown and refreshed for new co
     assert.notEqual(actions.delegatedHandlers.get(remove), first);
     context.showEditCollectionDialog(member(29, false), 'uploader');
     assert.equal(actions.delegatedHandlers.has(remove), false);
+});
+
+
+test('album picker filters by name, preserves search while attaching several albums, and refreshes on close', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    context.showAttachableAlbums({id: 27}, [
+        {id: 41, name: 'Mitzvah Saturday'},
+        {id: 42, name: 'Mitzvah Sunday'},
+        {id: 43, name: 'Family Portrait'}
+    ]);
+    const config = environment.dialogs.at(-1);
+    const holder = config.message();
+    assert.ok(holder.appended.find(node => node.tagName === 'input'));
+    config.onshown();
+    const filter = environment.element('#collection-attach-filter').val('MITZVAH');
+    filter.trigger('input');
+    assert.deepEqual(environment.element('#collection-attach-album').appended.map(x => x.val()),
+        ['', '41', '42']);
+    assert.equal(environment.element('#collection-attach-count').text(), '2 matching albums');
+
+    const button = environment.createButton('__attach_success__');
+    button.closestResult = environment.element('__attach_success_modal__');
+    const dialog = environment.createDialog();
+    environment.element('#collection-attach-album').val('41');
+    environment.queuePost('/api/set-album-parent.php', {type: 'success', data: ''});
+    config.buttons[0].action.call(button, dialog);
+    assert.equal(filter.val(), 'MITZVAH');
+    assert.deepEqual(environment.element('#collection-attach-album').appended.map(x => x.val()),
+        ['', '42']);
+    assert.equal(dialog.closed, false);
+    assert.equal(environment.calls.reload.length, 0);
+
+    environment.element('#collection-attach-album').val('42');
+    environment.queuePost('/api/set-album-parent.php', {type: 'success', data: ''});
+    config.buttons[0].action.call(button, dialog);
+    assert.deepEqual(environment.calls.post.map(x => x.data.album), [41, 42]);
+    assert.deepEqual(environment.element('#collection-attach-album').appended.map(x => x.val()), ['']);
+    assert.equal(environment.element('#collection-attach-count').text(), '0 matching albums');
+    assert.equal(filter.val(), 'MITZVAH');
+
+    config.buttons[1].action(dialog);
+    assert.equal(dialog.closed, true);
+    config.onhidden();
+    assert.equal(environment.calls.reload.length, 1);
+});
+
+test('album picker supports changing filter, no matches, and invalid selections', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    context.showAttachableAlbums({id: 27}, [
+        {id: 41, name: 'Bimah Ceremony'},
+        {id: 42, name: 'Reception'}
+    ]);
+    const config = environment.dialogs.at(-1);
+    config.message();
+    config.onshown();
+    const filter = environment.element('#collection-attach-filter');
+    filter.val('unknown').trigger('input');
+    assert.equal(environment.element('#collection-attach-count').text(), '0 matching albums');
+    assert.equal(environment.element('#collection-attach-album').prop('disabled'), true);
+    const dialog = environment.createDialog();
+    const button = environment.createButton('__no_selection__');
+    config.buttons[0].action.call(button, dialog);
+    assert.equal(environment.calls.post.length, 0);
+    assert.equal(environment.element('#collection-attach-status').text(),
+        'Choose an available album first.');
+
+    filter.val('recept').trigger('input');
+    assert.deepEqual(environment.element('#collection-attach-album').appended.map(x => x.val()),
+        ['', '42']);
+    assert.equal(environment.element('#collection-attach-album').prop('disabled'), false);
+    environment.element('#collection-attach-album').val('9999');
+    config.buttons[0].action.call(button, dialog);
+    assert.equal(environment.calls.post.length, 0);
+    config.onhidden();
+    assert.equal(environment.calls.reload.length, 0);
+});
+
+test('album picker caps broad searches and permits narrowing to late entries', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const albums = Array.from({length: 1500}, (_, i) => ({
+        id: i + 1, name: 'Event ' + String(i + 1).padStart(4, '0')
+    }));
+    context.showAttachableAlbums({id: 27}, albums);
+    const config = environment.dialogs.at(-1);
+    config.message();
+    config.onshown();
+    assert.equal(environment.element('#collection-attach-album').appended.length, 101);
+    assert.match(environment.element('#collection-attach-count').text(), /1500 matches/);
+    environment.element('#collection-attach-filter').val('1499').trigger('input');
+    assert.deepEqual(environment.element('#collection-attach-album').appended.map(x => x.val()), ['', '1499']);
+});
+
+test('new collection still appears in list if editor loading fails', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.queuePost('/api/create-collection.php', {type: 'success', data: '27'});
+    environment.queueGet('/api/get-collection.php', {
+        type: 'failure', xhr: {responseText: 'Unable to load'}
+    });
+    context.openCreateCollectionDialog();
+    const button = environment.createButton('__new_collection_failed_edit__');
+    const dialog = environment.createDialog();
+    environment.dialogs.at(-1).buttons[0].action.call(button, dialog);
+    assert.equal(dialog.closed, true);
+    assert.equal(environment.calls.reload.length, 1);
+    assert.equal(environment.alerts.at(-1), 'Unable to load');
 });
