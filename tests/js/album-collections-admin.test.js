@@ -573,7 +573,7 @@ test('collection member reorder buttons execute their direct click handlers', ()
     button.closestResult = member;
     handler.call(button);
     assert.equal(moved, true);
-    assert.deepEqual(movements, [{id: 27, list: list.selector}]);
+    assert.deepEqual(movements, [{id: 27, list: '#collection-members'}]);
 });
 
 test('collection member direct remove handler opens a confirmation, not album deletion', () => {
