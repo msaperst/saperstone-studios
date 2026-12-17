@@ -375,7 +375,7 @@ function showEditCollectionDialog(data, role) {
                     update: function () { persistCollectionMemberOrder(data, list); }
                 });
             }
-            dialog.getModal().on('click', '.collection-member-move-up, .collection-member-move-down', function () {
+            list.find('.collection-member-move-up, .collection-member-move-down').on('click', function () {
                 const member = $(this).closest('.collection-member-row');
                 if ($(this).hasClass('collection-member-move-up')) {
                     const previous = member.prev('.collection-member-row');
@@ -388,7 +388,7 @@ function showEditCollectionDialog(data, role) {
                 }
                 persistCollectionMemberOrder(data, list);
             });
-            dialog.getModal().on('click', '.collection-member-remove', function () {
+            list.find('.collection-member-remove').on('click', function () {
                 const childId = Number($(this).attr('data-child-id'));
                 const child = (data.children || []).find(function (entry) {
                     return Number(entry.id) === childId;
