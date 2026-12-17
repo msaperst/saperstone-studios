@@ -526,4 +526,103 @@ class AlbumCollectionApiTest extends TestCase {
         ]);
         self::assertSame(403, $denied->getStatusCode());
     }
+
+    public function testGuestCannotMutateCollectionsOrAlbumCovers(): void {
+        foreach ([
+            ['delete-collection.php', ['id' => 98860]],
+            ['update-collection.php', ['id' => 98860, 'name' => 'Changed']],
+            ['reorder-collection.php', ['collection' => 98860, 'order' => '[98862,98861]']],
+            ['set-album-parent.php', ['album' => 98861, 'parent' => '']],
+            ['set-album-cover.php', ['album' => 98861, 'image' => '']]
+        ] as [$endpoint, $params]) {
+            $response = $this->http->request('POST', 'api/' . $endpoint, [
+                'form_params' => $params, 'http_errors' => false
+            ]);
+            self::assertSame(401, $response->getStatusCode(), $endpoint);
+        }
+        self::assertSame(98860, (int)$this->sql->getRow(
+            'SELECT parent FROM albums WHERE id = 98861'
+        )['parent']);
+    }
+
+    public function testCreateCollectionRejectsInvalidMetadata(): void {
+        foreach ([
+            ['name' => ''],
+            ['name' => 'Invalid date', 'date' => 'not-a-date']
+        ] as $params) {
+            $response = $this->http->request('POST', 'api/create-collection.php', [
+                'cookies' => $this->role('admin'),
+                'form_params' => $params,
+                'http_errors' => false
+            ]);
+            self::assertSame(400, $response->getStatusCode());
+        }
+    }
+
+    public function testUploaderCanEditUnsharedCollectionMetadataButCannotSetAccessCode(): void {
+        $this->sql->executeStatement('UPDATE albums SET code = NULL WHERE id = 98860');
+        $response = $this->http->request('POST', 'api/update-collection.php', [
+            'cookies' => $this->role('uploader'),
+            'form_params' => ['id' => 98860, 'name' => 'Owned collection', 'description' => 'Updated'],
+            'http_errors' => false
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        $row = $this->sql->getRow('SELECT name, description, code FROM albums WHERE id = 98860');
+        self::assertSame('Owned collection', $row['name']);
+        self::assertSame('Updated', $row['description']);
+        self::assertNull($row['code']);
+    }
+
+    public function testUploaderCannotEditSharedCollectionMetadata(): void {
+        $response = $this->http->request('POST', 'api/update-collection.php', [
+            'cookies' => $this->role('uploader'),
+            'form_params' => ['id' => 98860, 'name' => 'Unauthorized update'],
+            'http_errors' => false
+        ]);
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame('Mitzvah collection', $this->sql->getRow(
+            'SELECT name FROM albums WHERE id = 98860'
+        )['name']);
+    }
+
+    public function testCollectionOrOrdinaryAlbumCannotBecomeAChildOfAnOrdinaryAlbum(): void {
+        foreach ([
+            ['album' => 98860, 'parent' => 98863],
+            ['album' => 98861, 'parent' => 98862]
+        ] as $params) {
+            $response = $this->http->request('POST', 'api/set-album-parent.php', [
+                'cookies' => $this->role('admin'),
+                'form_params' => $params,
+                'http_errors' => false
+            ]);
+            self::assertSame(400, $response->getStatusCode());
+        }
+        self::assertSame(98860, (int)$this->sql->getRow(
+            'SELECT parent FROM albums WHERE id = 98861'
+        )['parent']);
+    }
+
+    public function testSelectedCoverCanBeClearedWithoutDeletingAnyPhoto(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Photo', 1, '', '/albums/api-bimah/test.jpg', 400, 300, 1)"
+        );
+        $imageId = (int)$this->sql->getRow(
+            'SELECT id FROM album_images WHERE album = 98861 ORDER BY id DESC LIMIT 1'
+        )['id'];
+        $set = $this->http->request('POST', 'api/set-album-cover.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'image' => $imageId],
+            'http_errors' => false
+        ]);
+        self::assertSame(200, $set->getStatusCode());
+        $clear = $this->http->request('POST', 'api/set-album-cover.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'image' => ''],
+            'http_errors' => false
+        ]);
+        self::assertSame(200, $clear->getStatusCode());
+        self::assertNull($this->sql->getRow('SELECT coverImage FROM albums WHERE id = 98861')['coverImage']);
+        self::assertSame(1, $this->sql->getRowCount('SELECT id FROM album_images WHERE id = ?', [$imageId]));
+    }
 }

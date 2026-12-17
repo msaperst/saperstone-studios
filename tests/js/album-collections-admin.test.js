@@ -363,3 +363,108 @@ test('collection page edit album action delegates to the existing admin editor',
         .get('click .collection-edit-album-btn').call(button);
     assert.deepEqual(calls, [41]);
 });
+
+test('collection actor context reads role and ID from the page', () => {
+    const {context, environment} = createAlbumContext(scriptPath, {myId: 3});
+    environment.element('#collection-user-context').attr({
+        'data-role': 'uploader', 'data-id': '4'
+    });
+    assert.equal(context.collectionRole(), 'uploader');
+    assert.equal(context.collectionActorId(), 4);
+});
+
+test('collection mutation errors are escaped and remain inside the dialog', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const modal = environment.element('__edit_modal__');
+    context.collectionError(modal, {responseText: '<script>alert(1)</script>'}, 'Fallback');
+    const message = environment.element('__edit_modal__ .bootstrap-dialog-body').appended.at(-1);
+    assert.equal(message.text(), '<script>alert(1)</script>');
+    assert.equal(message.hasClass('alert-danger'), true);
+    context.collectionError(modal, null, 'Fallback');
+    assert.equal(environment.element('__edit_modal__ .bootstrap-dialog-body').appended.at(-1).text(), 'Fallback');
+});
+
+test('reordering a collection reports server failures and leaves its cards alone', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const errors = [];
+    environment.queuePost('/api/reorder-collection.php', {
+        type: 'failure', xhr: {responseText: 'Order not allowed'}
+    });
+    context.saveCollectionMemberOrder(27, [42, 41], () => {
+        assert.fail('Rejected order must not be applied');
+    }, error => errors.push(error));
+    assert.equal(errors[0], 'Order not allowed');
+    assert.equal(environment.calls.post.at(-1).data.order, '[42,41]');
+});
+
+test('collection cards are reordered without reloading the album table', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const holder = environment.element('#collection-galleries');
+    context.applyCollectionCardOrder([42, 41]);
+    assert.equal(holder.appended.length, 2);
+    assert.equal(environment.calls.reload.length, 0);
+    assert.ok(holder.appended[0].selector.includes('42'));
+    assert.ok(holder.appended[1].selector.includes('41'));
+});
+
+test('failed create-collection response keeps the dialog open and restores controls', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    context.openCreateCollectionDialog();
+    environment.queuePost('/api/create-collection.php', {type: 'success', data: 'not-an-id'});
+    const button = environment.createButton('__create_failed__');
+    button.closestResult = environment.element('__create_modal__');
+    const dialog = environment.createDialog();
+    environment.dialogs.at(-1).buttons[0].action.call(button, dialog);
+    assert.equal(dialog.closed, false);
+    assert.equal(button.stopSpinCount, 1);
+    assert.equal(dialog.buttonsEnabled, true);
+    assert.equal(environment.calls.reload.length, 0);
+    assert.equal(environment.element('__create_modal__ .bootstrap-dialog-body').appended.at(-1).text(),
+        'Unable to create collection.');
+});
+
+test('attaching an album reports server errors instead of refreshing the page', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    context.showAttachableAlbums({id: 27}, [{id: 41, name: 'Photo Booth'}]);
+    environment.element('#collection-attach-album').val('41');
+    environment.queuePost('/api/set-album-parent.php', {
+        type: 'failure', xhr: {responseText: 'Album belongs to another collection'}
+    });
+    const dialog = environment.createDialog();
+    const button = environment.createButton('__attach_failed__');
+    button.closestResult = environment.element('__attach_modal__');
+    environment.dialogs.at(-1).buttons[0].action.call(button, dialog);
+    assert.equal(dialog.closed, false);
+    assert.equal(button.stopSpinCount, 1);
+    assert.equal(environment.calls.reload.length, 0);
+    assert.equal(environment.element('__attach_modal__ .bootstrap-dialog-body').appended.at(-1).text(),
+        'Album belongs to another collection');
+});
+
+test('loading an inaccessible collection shows an error without opening its editor', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.queueGet('/api/get-collection.php', {
+        type: 'failure', xhr: {responseText: 'Collection not found'}
+    });
+    context.editCollection(9999);
+    assert.equal(environment.alerts.at(-1), 'Collection not found');
+    assert.equal(environment.dialogs.length, 0);
+});
+
+test('delete collection failures preserve the collection and both dialogs', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const editDialog = environment.createDialog();
+    context.confirmDeleteCollection({id: 27, name: 'Party', children: []}, editDialog);
+    environment.queuePost('/api/delete-collection.php', {
+        type: 'failure', xhr: {responseText: 'Deletion denied'}
+    });
+    const confirmDialog = environment.createDialog();
+    const button = environment.createButton('__delete_failed__');
+    button.closestResult = environment.element('__delete_modal__');
+    environment.dialogs.at(-1).buttons[0].action.call(button, confirmDialog);
+    assert.equal(editDialog.closed, false);
+    assert.equal(confirmDialog.closed, false);
+    assert.equal(environment.calls.reload.length, 0);
+    assert.equal(environment.element('__delete_modal__ .bootstrap-dialog-body').appended.at(-1).text(),
+        'Deletion denied');
+});

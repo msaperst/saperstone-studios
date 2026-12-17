@@ -53,6 +53,9 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         $response = $this->get('user/collection.php?collection=98870');
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(1, $this->elementCount($response, '//nav'));
+        // The shared header renders the actual page title; PHP includes are
+        // not followed by the HTML-only Sonar title rule.
+        self::assertSame(1, $this->elementCount($response, '//head/title'));
         self::assertSame(1, $this->elementCount($response, '//h1[contains(., "Family Event")]'));
         self::assertSame(1, $this->elementCount($response, "//ol[contains(@class,'breadcrumb')]"));
         self::assertSame(1, $this->elementCount(
@@ -66,6 +69,10 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
             (string)$response->getBody()
         );
         self::assertStringNotContainsString('<img src="/albums/', (string)$response->getBody());
+        // ARIA image semantics and protected background URLs are intentional.
+        self::assertSame(1, $this->elementCount($response,
+            "//*[@data-child-album-id='98871']//*[@role='img' and @aria-label]"
+        ));
     }
 
     public function testAdminCollectionPageHasMatchingBreadcrumbEditButtonAndSharedEditorScripts(): void {
