@@ -468,3 +468,78 @@ test('delete collection failures preserve the collection and both dialogs', () =
     assert.equal(environment.element('__delete_modal__ .bootstrap-dialog-body').appended.at(-1).text(),
         'Deletion denied');
 });
+
+test('unchanged member order does not send a redundant request', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const list = environment.element('__same_order__');
+    const rows = [
+        environment.element('__same_41__').attr('data-child-id', '41'),
+        environment.element('__same_42__').attr('data-child-id', '42')
+    ];
+    list.children = () => ({map: callback => ({get: () => rows.map(row => callback.call(row))})});
+    context.persistCollectionMemberOrder({
+        id: 27, children: [{id: 41}, {id: 42}]
+    }, list);
+    assert.equal(environment.calls.post.length, 0);
+});
+
+test('successful member reorder updates the collection cards and persisted order', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const list = environment.element('__reordered_members__');
+    const rows = [
+        environment.element('__reordered_42__').attr('data-child-id', '42'),
+        environment.element('__reordered_41__').attr('data-child-id', '41')
+    ];
+    list.children = () => ({map: callback => ({get: () => rows.map(row => callback.call(row))})});
+    const data = {id: 27, children: [{id: 41, name: 'Bimah'}, {id: 42, name: 'Party'}]};
+    environment.queuePost('/api/reorder-collection.php', {type: 'success', data: ''});
+    context.persistCollectionMemberOrder(data, list);
+    assert.equal(environment.calls.post.at(-1).data.order, '[42,41]');
+    assert.deepEqual(data.children.map(child => child.id), [42, 41]);
+    assert.equal(environment.element('#collection-galleries').appended.length, 2);
+});
+
+test('failed member reorder restores old order and reports the error', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const list = environment.element('__failed_member_order__');
+    const rows = [
+        environment.element('__failed_42__').attr('data-child-id', '42'),
+        environment.element('__failed_41__').attr('data-child-id', '41')
+    ];
+    list.children = () => ({map: callback => ({get: () => rows.map(row => callback.call(row))})});
+    const data = {id: 27, children: [{id: 41}, {id: 42}]};
+    environment.queuePost('/api/reorder-collection.php', {
+        type: 'failure', xhr: {responseText: 'Order conflict'}
+    });
+    context.persistCollectionMemberOrder(data, list);
+    assert.equal(environment.alerts.at(-1), 'Order conflict');
+    assert.deepEqual(data.children.map(child => child.id), [41, 42]);
+    assert.equal(list.appended.length, 2);
+    assert.ok(list.appended[0].selector.includes('41'));
+});
+
+test('collection attachment picker filters out collections and already attached albums', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    context.collectionRole = () => 'uploader';
+    context.collectionActorId = () => 4;
+    context.showAttachableAlbums({id: 27}, [
+        {id: 41, name: 'Owned', owner: 4},
+        {id: 42, name: 'Someone else', owner: 5},
+        {id: 43, name: 'Already attached', owner: 4, parent: 27},
+        {id: 44, name: 'Collection', owner: 4, isCollection: true}
+    ]);
+    const content = environment.dialogs.at(-1).message();
+    const select = content.appended.find(node => node.tagName === 'select');
+    assert.ok(select);
+    assert.deepEqual(select.appended.map(option => option.val()), ['41']);
+});
+
+test('collection loading uses existing table rows for attachment on the albums page', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.dataTable.instance.rows = () => ({
+        data: () => ({toArray: () => [{id: 41, name: 'Owned'}]})
+    });
+    context.openAttachAlbumDialog({id: 27});
+    assert.equal(environment.calls.get.length, 0);
+    assert.equal(environment.dialogs.at(-1).title, 'Attach Existing Album');
+});
