@@ -346,7 +346,6 @@ class Album {
         if ($this->isCollection) {
             throw new BadAlbumException('Covers are selected on individual albums');
         }
-        $user = User::fromSystem();
         if (!$this->canUserGetData()) {
             throw new AlbumException('User not authorized to change this cover');
         }
