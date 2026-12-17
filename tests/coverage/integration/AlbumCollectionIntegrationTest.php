@@ -68,13 +68,17 @@ class AlbumCollectionIntegrationTest extends TestCase {
     }
 
     public function testParentCodeUnlocksChildrenButChildCodeDoesNotUnlockParent(): void {
-        $_SESSION['searched'][98880] = hash('sha256', 'albumEVENT98880');
+        // Browser access codes can be restored from the protected searched
+        // cookie. Session-only code matching is already covered by the
+        // standalone album integration tests.
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        self::assertSame('EVENT98880', Album::withId(98880)->getCode());
+        self::assertTrue(Album::withId(98880)->isSearchedFor());
         self::assertTrue(Album::withId(98880)->canUserAccess());
         self::assertTrue(Album::withId(98881)->canUserAccess());
         self::assertTrue(Album::withId(98882)->canUserAccess());
 
-        unset($_SESSION['searched'][98880]);
-        $_SESSION['searched'][98881] = hash('sha256', 'albumBIMAH98881');
+        $_COOKIE['searched'] = json_encode([98881 => hash('sha256', 'albumBIMAH98881')]);
         self::assertTrue(Album::withId(98881)->canUserAccess());
         self::assertFalse(Album::withId(98880)->canUserAccess());
         self::assertFalse(Album::withId(98882)->canUserAccess());
