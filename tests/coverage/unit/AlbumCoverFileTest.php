@@ -128,4 +128,11 @@ class AlbumCoverFileTest extends TestCase {
         $this->image('sample.gif');
         self::assertNull(AlbumCoverFile::resolve('album', '/albums/album/sample.gif', true, $this->root));
     }
+
+    public function testBackslashPathsResolveTheSameProtectedDerivative(): void {
+        $this->image('thumbs/400/sample.gif');
+        $file = AlbumCoverFile::resolve('album', '\\albums\\album\\sample.gif', false, $this->root);
+        self::assertNotNull($file);
+        self::assertSame($this->root . '/album/thumbs/400/sample.gif', $file['path']);
+    }
 }

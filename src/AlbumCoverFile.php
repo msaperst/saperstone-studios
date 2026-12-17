@@ -23,7 +23,7 @@ final class AlbumCoverFile {
         if ($folder === null) {
             return null;
         }
-        $filename = basename(str_replace('\\\\', '/', $imageLocation));
+        $filename = basename(str_replace('\\', '/', $imageLocation));
         if ($filename === '' || $filename === '.' || $filename === '..') {
             return null;
         }
