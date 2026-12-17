@@ -345,7 +345,39 @@ function showEditCollectionDialog(data, role) {
         label: 'Close',
         action: function (dialog) { dialog.close(); }
     });
-    BootstrapDialog.show({
+    // Register delegated handlers before rendering the modal. BootstrapDialog
+    // moves its message elements during construction, so binding inside
+    // onshown is not reliable for dynamically inserted member controls.
+    const memberActions = $(document);
+    const moveSelector = '#collection-members .collection-member-move-up, #collection-members .collection-member-move-down';
+    const removeSelector = '#collection-members .collection-member-remove';
+    memberActions.off('click.collectionMembers', moveSelector);
+    memberActions.off('click.collectionMembers', removeSelector);
+    if (canOrganize) {
+        memberActions.on('click.collectionMembers', moveSelector, function () {
+            const member = $(this).closest('.collection-member-row');
+            if ($(this).hasClass('collection-member-move-up')) {
+                const previous = member.prev('.collection-member-row');
+                if (!previous.length) return;
+                member.insertBefore(previous);
+            } else {
+                const next = member.next('.collection-member-row');
+                if (!next.length) return;
+                member.insertAfter(next);
+            }
+            persistCollectionMemberOrder(data, $('#collection-members'));
+        });
+        memberActions.on('click.collectionMembers', removeSelector, function () {
+            const childId = Number($(this).attr('data-child-id'));
+            const child = (data.children || []).find(entry => Number(entry.id) === childId);
+            if (!child) return;
+            confirmRemoveFromCollection(data, child, function () {
+                collectionReload();
+                editorDialog.close();
+            });
+        });
+    }
+    const editorDialog = BootstrapDialog.show({
         draggable: true,
         size: BootstrapDialog.SIZE_WIDE,
         cssClass: 'album-management-dialog',
@@ -375,34 +407,7 @@ function showEditCollectionDialog(data, role) {
                     update: function () { persistCollectionMemberOrder(data, list); }
                 });
             }
-            list.find('.collection-member-move-up, .collection-member-move-down').on('click', function () {
-                const member = $(this).closest('.collection-member-row');
-                if ($(this).hasClass('collection-member-move-up')) {
-                    const previous = member.prev('.collection-member-row');
-                    if (!previous.length) return;
-                    member.insertBefore(previous);
-                } else {
-                    const next = member.next('.collection-member-row');
-                    if (!next.length) return;
-                    member.insertAfter(next);
-                }
-                persistCollectionMemberOrder(data, list);
-            });
-            list.find('.collection-member-remove').on('click', function () {
-                const childId = Number($(this).attr('data-child-id'));
-                const child = (data.children || []).find(function (entry) {
-                    return Number(entry.id) === childId;
-                });
-                if (!child) {
-                    return;
-                }
-                confirmRemoveFromCollection(data, child, function () {
-                    // Reuse the existing list/page refresh and authorization
-                    // logic; the album survives as a standalone entry.
-                    collectionReload();
-                    dialog.close();
-                });
-            });
+
         }
     });
 }

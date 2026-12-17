@@ -275,8 +275,8 @@ test('removing a member is wired from the shared editor dialog, not just a stand
     const config = environment.dialogs.at(-1);
     const dialog = environment.createDialog();
     config.onshown(dialog);
-    const handler = dialog.getModal().find('#collection-members')
-        .find('.collection-member-remove').handlers.get('click');
+    const handler = environment.element('__document__').delegatedHandlers
+        .get('click.collectionMembers #collection-members .collection-member-remove');
     assert.equal(typeof handler, 'function');
     const button = environment.createButton('__member_remove__');
     button.attr('data-child-id', '41');
@@ -559,8 +559,8 @@ test('collection member reorder buttons execute their direct click handlers', ()
     const dialog = environment.createDialog();
     environment.dialogs.at(-1).onshown(dialog);
     const list = dialog.getModal().find('#collection-members');
-    const handler = list.find('.collection-member-move-up, .collection-member-move-down')
-        .handlers.get('click');
+    const handler = environment.element('__document__').delegatedHandlers
+        .get('click.collectionMembers #collection-members .collection-member-move-up, #collection-members .collection-member-move-down');
     assert.equal(typeof handler, 'function');
 
     const button = environment.createButton('__member_up__');
@@ -585,7 +585,8 @@ test('collection member direct remove handler opens a confirmation, not album de
     const dialog = environment.createDialog();
     environment.dialogs.at(-1).onshown(dialog);
     const list = dialog.getModal().find('#collection-members');
-    const handler = list.find('.collection-member-remove').handlers.get('click');
+    const handler = environment.element('__document__').delegatedHandlers
+        .get('click.collectionMembers #collection-members .collection-member-remove');
     assert.equal(typeof handler, 'function');
     const button = environment.createButton('__remove_child__').attr('data-child-id', '41');
     handler.call(button);
@@ -593,4 +594,21 @@ test('collection member direct remove handler opens a confirmation, not album de
     assert.equal(confirmation.title, 'Remove Album from Collection?');
     assert.match(confirmation.message, /inherited access/);
     assert.doesNotMatch(confirmation.message, /DELETE FROM|delete-album\.php/);
+});
+
+test('member controls are registered before modal shown and refreshed for new collection', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const actions = environment.element('__document__');
+    const member = (id, canOrganize) => ({
+        id, name: 'Collection', owner: 1, shared: !canOrganize,
+        children: [{id: 41, name: 'First'}, {id: 42, name: 'Second'}]
+    });
+    context.showEditCollectionDialog(member(27, true), 'admin');
+    const remove = 'click.collectionMembers #collection-members .collection-member-remove';
+    assert.equal(typeof actions.delegatedHandlers.get(remove), 'function');
+    const first = actions.delegatedHandlers.get(remove);
+    context.showEditCollectionDialog(member(28, true), 'admin');
+    assert.notEqual(actions.delegatedHandlers.get(remove), first);
+    context.showEditCollectionDialog(member(29, false), 'uploader');
+    assert.equal(actions.delegatedHandlers.has(remove), false);
 });
