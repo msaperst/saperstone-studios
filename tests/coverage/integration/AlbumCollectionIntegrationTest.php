@@ -13,10 +13,13 @@ require_once dirname(__DIR__, 3) . '/src/autoloader.php';
 class AlbumCollectionIntegrationTest extends TestCase {
     private Sql $sql;
     private array $savedSession;
+    private array $savedCookies;
 
     protected function setUp(): void {
         $this->savedSession = $_SESSION ?? [];
+        $this->savedCookies = $_COOKIE;
         $_SESSION = [];
+        $_COOKIE = [];
         $this->sql = new Sql();
 
         foreach ([98880, 98881, 98882, 98883, 98884] as $id) {
@@ -49,6 +52,7 @@ class AlbumCollectionIntegrationTest extends TestCase {
         }
         $this->sql->disconnect();
         $_SESSION = $this->savedSession;
+        $_COOKIE = $this->savedCookies;
     }
 
     public function testCollectionIsOrganizationalAndChildrenAreOrdered(): void {

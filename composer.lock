@@ -4655,16 +4655,16 @@
     },
     {
       "name": "symfony/filesystem",
-      "version": "v8.1.0",
+      "version": "v8.1.11",
       "source": {
         "type": "git",
         "url": "https://github.com/symfony/filesystem.git",
-        "reference": "99aec13b82b4967ec5088222c4a3ecca955949c2"
+        "reference": "58f57b6a33e3495f7f41e01258f1ae5ef76cccd2"
       },
       "dist": {
         "type": "zip",
-        "url": "https://api.github.com/repos/symfony/filesystem/zipball/99aec13b82b4967ec5088222c4a3ecca955949c2",
-        "reference": "99aec13b82b4967ec5088222c4a3ecca955949c2",
+        "url": "https://api.github.com/repos/symfony/filesystem/zipball/58f57b6a33e3495f7f41e01258f1ae5ef76cccd2",
+        "reference": "58f57b6a33e3495f7f41e01258f1ae5ef76cccd2",
         "shasum": ""
       },
       "require": {
@@ -4702,7 +4702,7 @@
       "description": "Provides basic utilities for the filesystem",
       "homepage": "https://symfony.com",
       "support": {
-        "source": "https://github.com/symfony/filesystem/tree/v8.1.0"
+        "source": "https://github.com/symfony/filesystem/tree/v8.1.11"
       },
       "funding": [
         {
@@ -4722,7 +4722,7 @@
           "type": "tidelift"
         }
       ],
-      "time": "2026-05-29T05:06:50+00:00"
+      "time": "2026-11-04T08:39:20+00:00"
     },
     {
       "name": "symfony/polyfill-ctype",
@@ -5739,16 +5739,16 @@
     },
     {
       "name": "symfony/yaml",
-      "version": "v7.4.21",
+      "version": "v7.4.23",
       "source": {
         "type": "git",
         "url": "https://github.com/symfony/yaml.git",
-        "reference": "044907929c7999814378be22da34722c7a86bad4"
+        "reference": "1e601207ffe627a2e621faa9d661f1d32dcf1cec"
       },
       "dist": {
         "type": "zip",
-        "url": "https://api.github.com/repos/symfony/yaml/zipball/044907929c7999814378be22da34722c7a86bad4",
-        "reference": "044907929c7999814378be22da34722c7a86bad4",
+        "url": "https://api.github.com/repos/symfony/yaml/zipball/1e601207ffe627a2e621faa9d661f1d32dcf1cec",
+        "reference": "1e601207ffe627a2e621faa9d661f1d32dcf1cec",
         "shasum": ""
       },
       "require": {
@@ -5791,7 +5791,7 @@
       "description": "Loads and dumps YAML files",
       "homepage": "https://symfony.com",
       "support": {
-        "source": "https://github.com/symfony/yaml/tree/v7.4.21"
+        "source": "https://github.com/symfony/yaml/tree/v7.4.23"
       },
       "funding": [
         {
@@ -5811,7 +5811,7 @@
           "type": "tidelift"
         }
       ],
-      "time": "2026-10-12T12:34:30+00:00"
+      "time": "2026-11-04T08:27:22+00:00"
     },
     {
       "name": "theseer/tokenizer",
