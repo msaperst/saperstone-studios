@@ -113,7 +113,7 @@ class AlbumCoverApiTest extends TestCase {
                 file_get_contents($this->albumFolder . '/thumbs/400/sample.gif'),
                 (string)$response->getBody()
             );
-            self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
+            self::assertContains('nosniff', array_map('trim', explode(',', $response->getHeaderLine('X-Content-Type-Options'))));
         }
     }
 

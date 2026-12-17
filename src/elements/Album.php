@@ -175,7 +175,10 @@ class Album {
      * name, description, date, code
      */
     function getDataBasic(): array {
-        return array_diff_key($this->raw, ['id' => '', 'lastAccessed' => '', 'location' => '', 'owner' => '', 'images' => '', 'thumbsCreated' => '']);
+        return array_diff_key($this->raw, array_fill_keys([
+            'id', 'lastAccessed', 'location', 'owner', 'images', 'thumbsCreated',
+            'isCollection', 'parent', 'collectionOrder', 'coverImage'
+        ], true));
     }
 
     /**
@@ -641,6 +644,9 @@ class Album {
         $user = User::fromSystem();
         if (!$this->canUserGetData()) {
             throw new AlbumException('User not authorized to update album');
+        }
+        if (!is_array($params)) {
+            throw new BadAlbumException('Album name is required');
         }
         if (array_key_exists('code', $params) && !$user->isAdmin()) {
             throw new AlbumException('User not authorized to set album codes');

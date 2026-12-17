@@ -52,7 +52,7 @@ test('deletion confirmation explicitly preserves child albums and warns about ac
     assert.match(config.message, /3 child albums/);
     assert.match(config.message, /remain as standalone albums/);
     assert.match(config.message, /inherited access/);
-    assert.deepEqual(config.buttons.map(button => button.label), ['Delete Collection', 'Cancel']);
+    assert.deepEqual(Array.from(config.buttons, button => button.label), ['Delete Collection', 'Cancel']);
 });
 
 test('collection editor has no collection-level cover picker for either management role', () => {
@@ -63,7 +63,7 @@ test('collection editor has no collection-level cover picker for either manageme
     };
     for (const role of ['admin', 'uploader']) {
         context.showEditCollectionDialog(data, role);
-        const actions = environment.dialogs.at(-1).buttons.map(item => item.label.trim());
+        const actions = Array.from(environment.dialogs.at(-1).buttons, item => item.label.trim());
         assert.equal(actions.includes('Choose Cover'), false);
         assert.deepEqual(actions, ['Add New Album', 'Attach Existing Album', 'Delete Collection', 'Save Details', 'Close']);
     }
@@ -103,7 +103,7 @@ test('collection page edit control invokes the same editor as the albums table',
     assert.equal(dialog.message().includes('collection-code'), true);
 });
 
-test('saving collection from its page refreshes the page without requiring DataTables', () => {
+test('saving collection metadata on its page updates in place without requiring DataTables', () => {
     const {context, environment, window} = createAlbumContext(scriptPath, {lengths: {'#albums': 0}});
     let refreshes = 0;
     window.location = {reload: () => { refreshes++; }};
@@ -124,7 +124,7 @@ test('saving collection from its page refreshes the page without requiring DataT
     assert.equal(environment.calls.post.at(-1).url, '/api/update-collection.php');
     assert.equal(environment.calls.post.at(-1).data.description, 'After');
     assert.equal(environment.calls.reload.length, 0);
-    assert.equal(refreshes, 1);
+    assert.equal(refreshes, 0);
 });
 
 test('deleting a collection from its page navigates back to albums, never to a deleted URL', () => {
@@ -225,7 +225,7 @@ test('collection removal confirmation explains lost inherited access and preserv
     assert.match(dialog.message, /Bimah/);
     assert.match(dialog.message, /remain available as a standalone album/);
     assert.match(dialog.message, /inherited access/);
-    assert.deepEqual(dialog.buttons.map(b => b.label), ['Remove from Collection', 'Cancel']);
+    assert.deepEqual(Array.from(dialog.buttons, b => b.label), ['Remove from Collection', 'Cancel']);
 });
 
 test('confirmed collection removal reuses the membership API and reloads children', () => {

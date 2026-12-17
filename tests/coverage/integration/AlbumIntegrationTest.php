@@ -278,7 +278,7 @@ class AlbumIntegrationTest extends TestCase {
         date_default_timezone_set("America/New_York");
         $album = Album::withId(899);
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(899, $albumInfo['id']);
         $this->assertEquals('sample-album', $albumInfo['name']);
         $this->assertEquals('sample album for testing', $albumInfo['description']);
@@ -640,7 +640,7 @@ class AlbumIntegrationTest extends TestCase {
         $this->assertEquals('', $album->getLocation());
         $this->albumId = $album->create();
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals($this->albumId, $albumInfo['id']);
         $this->assertEquals('Album Name', $albumInfo['name']);
         $this->assertEquals('', $albumInfo['description']);
@@ -678,7 +678,7 @@ class AlbumIntegrationTest extends TestCase {
         $this->assertEquals('', $album->getLocation());
         $this->albumId = $album->create();
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals($this->albumId, $albumInfo['id']);
         $this->assertEquals('Album Name', $albumInfo['name']);
         $this->assertEquals('some description', $albumInfo['description']);
@@ -799,7 +799,7 @@ class AlbumIntegrationTest extends TestCase {
         $album = Album::withId(898);
         $album->update($params);
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(898, $albumInfo['id']);
         $this->assertEquals('Sample Album', $albumInfo['name']);
         $this->assertEquals('', $albumInfo['description']);
@@ -824,7 +824,7 @@ class AlbumIntegrationTest extends TestCase {
         $album = Album::withId(898);
         $album->update($params);
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(898, $albumInfo['id']);
         $this->assertEquals('Sample Album', $albumInfo['name']);
         $this->assertEquals('', $albumInfo['description']);
@@ -849,7 +849,7 @@ class AlbumIntegrationTest extends TestCase {
         $album = Album::withId(898);
         $album->update($params);
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(898, $albumInfo['id']);
         $this->assertEquals('Sample Album', $albumInfo['name']);
         $this->assertEquals('', $albumInfo['description']);
@@ -872,9 +872,11 @@ class AlbumIntegrationTest extends TestCase {
             'code' => '1234'
         ];
         $album = Album::withId(899);
+        $this->expectException(AlbumException::class);
+        $this->expectExceptionMessage('User not authorized to set album codes');
         $album->update($params);
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(899, $albumInfo['id']);
         $this->assertEquals('Sample Album', $albumInfo['name']);
         $this->assertEquals('', $albumInfo['description']);
@@ -906,7 +908,7 @@ class AlbumIntegrationTest extends TestCase {
         $album->update($params);
 
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(898, $albumInfo['id']);
         $this->assertEquals('Sample Album', $albumInfo['name']);
         $this->assertEquals('', $albumInfo['description']);
@@ -931,7 +933,7 @@ class AlbumIntegrationTest extends TestCase {
         $album = Album::withId(899);
         $album->update($params);
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(899, $albumInfo['id']);
         $this->assertEquals('Sample Album', $albumInfo['name']);
         $this->assertEquals('', $albumInfo['description']);
@@ -956,7 +958,7 @@ class AlbumIntegrationTest extends TestCase {
         $album = Album::withId(898);
         $album->update($params);
         $albumInfo = $album->getDataArray();
-        $this->assertEquals(10, sizeOf($albumInfo));
+        $this->assertEquals(14, sizeOf($albumInfo));
         $this->assertEquals(898, $albumInfo['id']);
         $this->assertEquals('Sample Album', $albumInfo['name']);
         $this->assertEquals('some description', $albumInfo['description']);

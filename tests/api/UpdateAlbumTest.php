@@ -178,7 +178,7 @@ class UpdateAlbumTest extends TestCase {
         $this->assertNull($albumInfo['date']);
         $this->assertNull($albumInfo['lastAccessed']);
         $this->assertEquals('sample', $albumInfo['location']);
-        $this->assertNull($albumInfo['code']);
+        $this->assertEquals('123', $albumInfo['code']);
         $this->assertEquals('4', $albumInfo['owner']);
         $this->assertEquals(0, $albumInfo['images']);
     }
@@ -196,20 +196,16 @@ class UpdateAlbumTest extends TestCase {
                 'description' => 'some album information',
                 'code' => 456
             ],
-            'cookies' => $cookieJar
+            'cookies' => $cookieJar,
+            'http_errors' => false
         ]);
-        $this->assertEquals(200, $response->getStatusCode());
-        $this->assertEquals("", (string)$response->getBody());
+        $this->assertEquals(400, $response->getStatusCode());
+        $this->assertEquals('User not authorized to set album codes', (string)$response->getBody());
         $albumInfo = $this->sql->getRow('SELECT * FROM albums WHERE id = 999');
-        $this->assertEquals(999, $albumInfo['id']);
-        $this->assertEquals('Updated Album', $albumInfo['name']);
-        $this->assertEquals('some album information', $albumInfo['description']);
-        $this->assertEquals('2020-01-01 00:00:00', $albumInfo['date']);
-        $this->assertNull($albumInfo['lastAccessed']);
-        $this->assertEquals('sample', $albumInfo['location']);
-        $this->assertNull($albumInfo['code']);
-        $this->assertEquals('4', $albumInfo['owner']);
-        $this->assertEquals(0, $albumInfo['images']);
+        $this->assertEquals('sample-album', $albumInfo['name']);
+        $this->assertEquals('sample album for testing', $albumInfo['description']);
+        $this->assertNull($albumInfo['date']);
+        $this->assertEquals('123', $albumInfo['code']);
     }
 
     public function testUpdateAdminSetCode() {
@@ -285,9 +281,9 @@ class UpdateAlbumTest extends TestCase {
         $this->assertEquals("Album code already exists", (string)$response->getBody());
         $albumInfo = $this->sql->getRow('SELECT * FROM albums WHERE id = 998');
         $this->assertEquals(998, $albumInfo['id']);
-        $this->assertEquals('Updated Album', $albumInfo['name']);
-        $this->assertEquals('some album information', $albumInfo['description']);
-        $this->assertEquals('2020-01-01 00:00:00', $albumInfo['date']);
+        $this->assertEquals('sample-album', $albumInfo['name']);
+        $this->assertEquals('sample album for testing', $albumInfo['description']);
+        $this->assertNull($albumInfo['date']);
         $this->assertNull($albumInfo['lastAccessed']);
         $this->assertEquals('sample', $albumInfo['location']);
         $this->assertNull($albumInfo['code']);

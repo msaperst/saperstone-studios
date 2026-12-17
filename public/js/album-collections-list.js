@@ -2,13 +2,13 @@
 // replacement table. All mutation endpoints recheck ownership server-side.
 // Match the existing DataTable's eight columns, rather than rendering an
 // unaligned list that hides metadata when an album joins a collection.
-function collectionChildItem(child, canManage) {
+function collectionChildItem(child, canManage, role = 'admin') {
     const row = $('<tr>').addClass('collection-child-item')
         .attr('data-child-id', String(child.id));
 
     const actions = $('<td>').addClass('collection-child-actions');
     if (canManage) {
-        if (collectionRole() === 'admin') {
+        if (role === 'admin') {
             actions.append($('<button>')
                 .attr({type: 'button', 'aria-label': 'Edit ' + child.name + ' album'})
                 .addClass('btn btn-xs btn-warning collection-child-edit-album')
@@ -73,7 +73,7 @@ function renderCollectionChildren(id, holder) {
         const allowed = collectionCanOrganize(data, collectionRole(), collectionActorId());
         const list = $('<tbody>').addClass('collection-children');
         data.children.forEach(function (child) {
-            list.append(collectionChildItem(child, allowed));
+            list.append(collectionChildItem(child, allowed, collectionRole()));
         });
         const header = $('<tr>');
         ['Actions', 'Album', 'Description', 'Date', 'Photos', 'Thumbnails',

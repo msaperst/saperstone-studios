@@ -67,7 +67,7 @@ test('child thumbnail status is informational and does not replace per-album upl
     const item = context.collectionChildItem({
         id: 88, name: 'Reception', imageCount: 7, thumbsCreated: false
     }, true);
-    const link = item.appended.find(entry => entry.tagName === 'a');
+    const link = item.appended.flatMap(cell => cell.appended).find(entry => entry.tagName === 'a');
     assert.equal(link.attr('href'), '/user/album.php?album=88');
     assert.equal(item.appended.flatMap(cell => cell.appended).filter(entry => entry.tagName === 'button').length, 3);
 });
