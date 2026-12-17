@@ -379,7 +379,8 @@ function showEditCollectionDialog(data, role, refreshAfterClose = false) {
                 fields.code = $('#collection-code').val();
             }
             $.post('/api/update-collection.php', fields).done(() => {
-                updateCollectionPageDetails(fields);
+                // Newly created collections refresh after the editor closes.
+                if (!refreshAfterClose) updateCollectionPageDetails(fields);
                 dialog.close();
             }).fail((xhr) => {
                 collectionError(this.closest('.modal-content'), xhr, 'Unable to save collection.');

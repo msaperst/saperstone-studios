@@ -730,3 +730,23 @@ test('new collection still appears in list if editor loading fails', () => {
     assert.equal(environment.calls.reload.length, 1);
     assert.equal(environment.alerts.at(-1), 'Unable to load');
 });
+
+test('saving newly created collection details refreshes once when editor closes', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.queuePost('/api/create-collection.php', {type: 'success', data: '27'});
+    environment.queueGet('/api/get-collection.php', {
+        type: 'success', data: {id: 27, name: 'Family Event', owner: 5, shared: false, children: []}
+    });
+    context.openCreateCollectionDialog();
+    environment.dialogs.at(-1).buttons[0].action.call(
+        environment.createButton('__create__'), environment.createDialog());
+    const config = environment.dialogs.at(-1);
+    const save = config.buttons.find(x => x.label === 'Save Details');
+    environment.queuePost('/api/update-collection.php', {type: 'success', data: ''});
+    const dialog = environment.createDialog();
+    save.action.call(environment.createButton('__save__'), dialog);
+    assert.equal(dialog.closed, true);
+    assert.equal(environment.calls.reload.length, 0);
+    config.onhidden();
+    assert.equal(environment.calls.reload.length, 1);
+});
