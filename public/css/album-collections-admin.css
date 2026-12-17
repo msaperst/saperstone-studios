@@ -1,0 +1,102 @@
+/* Extend the existing Bootstrap album editor for choosing protected covers. */
+.album-cover-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.album-cover-option {
+    width: 125px;
+    height: 95px;
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: cover;
+}
+.album-cover-more {
+    align-self: center;
+}
+.collection-drag-handle {
+    cursor: grab;
+    display: inline-block;
+    padding: 6px 10px;
+}
+/* Compact child rows follow the existing eight DataTable columns. On narrow
+   screens the inner table scrolls instead of dropping admin-only fields. */
+.collection-children-table {
+    margin-bottom: 0;
+    min-width: 900px;
+    table-layout: fixed;
+}
+.collection-children-table td {
+    vertical-align: middle !important;
+    overflow-wrap: anywhere;
+}
+.collection-children-table td:nth-child(1) { width: 12%; }
+.collection-children-table td:nth-child(2) { width: 18%; }
+.collection-children-table td:nth-child(3) { width: 17%; }
+.collection-children-table td:nth-child(4) { width: 10%; }
+.collection-children-table td:nth-child(5) { width: 7%; }
+.collection-children-table td:nth-child(6) { width: 9%; }
+.collection-children-table td:nth-child(7) { width: 15%; }
+.collection-children-table td:nth-child(8) { width: 12%; }
+.collection-child-actions { white-space: nowrap; }
+.collection-child-actions .btn { margin-left: 3px; }
+.collection-child-holder { padding: 0; }
+.collection-child-item .collection-drag-handle { padding: 2px 4px; }
+.collection-editor-members {
+    margin-top: 18px;
+    border-top: 1px solid #ddd;
+    padding-top: 10px;
+}
+.collection-editor-members .collection-member-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.collection-editor-members .collection-member-row a { min-width: 0; }
+.collection-editor-members .collection-member-remove {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+@media (max-width: 767px) {
+    .collection-editor-members .collection-member-row { flex-wrap: wrap; }
+    .collection-editor-members .collection-member-remove { margin-left: 0; }
+}
+
+/* Only editor dialogs need denser actions. Preserve comfortable tap targets
+   and natural wrapping on narrow/mobile screens. */
+@media (min-width: 768px) {
+    .album-management-dialog .bootstrap-dialog-footer-buttons {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+        flex-wrap: nowrap;
+    }
+
+    .album-management-dialog .bootstrap-dialog-footer-buttons > .btn {
+        margin-left: 0 !important;
+        padding: 6px 8px;
+        font-size: 12px;
+        white-space: nowrap;
+    }
+}
+
+.collection-thumbnail-status {
+    margin-left: 10px;
+    vertical-align: middle;
+}
+
+.album-cover-unavailable {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 125px;
+    min-height: 95px;
+    padding: 8px;
+    text-align: center;
+    font-size: 12px;
+    color: #666;
+    background-color: #f5f5f5;
+    border: 1px dashed #ccc;
+    border-radius: 4px;
+}

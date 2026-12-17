@@ -13,6 +13,13 @@ if (!$album->canUserAccess()) {
     $errors->throw401();
 }
 
+// Keep existing album-code links working, but collections have a distinct
+// landing-page URL and are never rendered as a photo gallery.
+if ($album->isCollection()) {
+    header('Location: /user/collection.php?collection=' . $album->getId(), true, 302);
+    exit();
+}
+
 $session = new Session();
 $session->initialize();
 $user = User::fromSystem();
@@ -35,6 +42,9 @@ $isAlbumDownloadable = $sql->getRowCount("SELECT * FROM `download_rights` WHERE 
 <head>
 
     <?php require_once dirname($_SERVER['DOCUMENT_ROOT']) . DIRECTORY_SEPARATOR . "templates/header.php"; ?>
+    <?php if ($album->canUserGetData()) { ?>
+    <link href="<?php echo Strings::assetUrl('/css/album-collections-admin.css'); ?>" rel="stylesheet">
+    <?php } ?>
     <link href="<?php echo Strings::assetUrl('/css/hover-effect.css'); ?>" rel="stylesheet">
     <link href="<?php echo Strings::assetUrl('/css/uploadfile.css'); ?>" rel="stylesheet">
     </head>
@@ -66,6 +76,16 @@ $imageCount = (int)$sql->getRow(
                 <?php
                 if ($user->isLoggedIn()) {
                     echo "<li><a href=\"index.php\">Albums</a></li>";
+                }
+                ?>
+                <?php
+                // Do not reveal a collection name or URL to child-code-only visitors.
+                if ($album->getParentId() !== null) {
+                    $parent = Album::withId($album->getParentId());
+                    if ($parent->canUserAccess()) {
+                        echo '<li><a href="collection.php?collection=' . (int)$parent->getId() . '">' .
+                            Strings::escapeHtmlAttribute($parent->getName()) . '</a></li>';
+                    }
                 }
                 ?>
                 <li class="active"><?php echo $album->getName(); ?></li>
@@ -495,6 +515,9 @@ if ($user->isAdmin() && sizeof($notification_emails) > 0) {
 <script src="<?php echo Strings::assetUrl('/js/album.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/albums-common.js'); ?>"></script>
 <?php
+if ($album->canUserGetData()) { ?>
+    <script src="<?php echo Strings::assetUrl('/js/album-cover-picker.js'); ?>"></script>
+<?php }
 if ($user->isAdmin()) {
     ?>
     <script src="<?php echo Strings::assetUrl('/js/album-admin.js'); ?>"></script>

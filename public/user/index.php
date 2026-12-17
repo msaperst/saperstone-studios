@@ -12,6 +12,9 @@ $user->forceLogIn();
 <head>
 
     <?php require_once dirname( $_SERVER['DOCUMENT_ROOT'] ) . DIRECTORY_SEPARATOR . "templates/header.php"; ?>
+    <?php if ($user->isAdmin() || $user->isUploader()) { ?>
+    <link href="<?php echo Strings::assetUrl('/css/album-collections-admin.css'); ?>" rel="stylesheet">
+    <?php } ?>
     <link
     href="https://cdn.datatables.net/1.10.12/css/jquery.dataTables.min.css"
     rel="stylesheet"
@@ -101,6 +104,11 @@ $user->forceLogIn();
                                     title="Add New Album">
                                     <em class="fa fa-plus"></em>
                                 </button>
+                                <button id="add-collection-btn" type="button"
+                                        class="btn btn-xs btn-success"
+                                        title="Add New Collection" aria-label="Add New Collection">
+                                    <em class="fa fa-folder"></em>
+                                </button>
                             </th>
                             <?php
                             }
@@ -134,6 +142,11 @@ $user->forceLogIn();
     </div>
     <!-- /.container -->
 
+    <?php if ($user->isAdmin() || $user->isUploader()) { ?>
+    <div id="collection-user-context" class="hidden"
+         data-role="<?php echo Strings::escapeHtmlAttribute($user->getRole()); ?>"
+         data-id="<?php echo (int)$user->getId(); ?>"></div>
+    <?php } ?>
     <script
         src="https://cdn.datatables.net/1.10.12/js/jquery.dataTables.min.js"
         integrity="sha384-89aj/hOsfOyfD0Ll+7f2dobA15hDyiNb8m1dJ+rJuqgrGR+PVqNU8pybx4pbF3Cc"
@@ -154,6 +167,13 @@ $user->forceLogIn();
         ?>
     <script src="<?php echo Strings::assetUrl('/js/albums.js'); ?>"></script>
     <?php
+    }
+    if ($user->isAdmin() || $user->isUploader()) {
+        ?>
+        <script src="<?php echo Strings::assetUrl('/js/album-cover-picker.js'); ?>"></script>
+        <script src="<?php echo Strings::assetUrl('/js/album-collections-admin.js'); ?>"></script>
+        <script src="<?php echo Strings::assetUrl('/js/album-collections-list.js'); ?>"></script>
+        <?php
     }
     ?>
 

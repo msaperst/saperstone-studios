@@ -483,7 +483,7 @@ function registerSharedAlbumManagementTests(label, scriptPath) {
                 name: 'Updated',
                 description: 'New description',
                 date: '2026-10-04',
-                code: 'NEW'
+                ...(label === 'albums-admin.js' ? {code: 'NEW'} : {})
             }
         });
         assert.equal(dialog.closed, true);

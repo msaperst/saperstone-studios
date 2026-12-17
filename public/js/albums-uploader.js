@@ -50,7 +50,11 @@ $(document).ready(function () {
 function setupEdit() {
     $('.edit-album-btn').off().click(function () {
         var id = $(this).closest('tr').attr('album-id');
-        editAlbum(id);
+        if ($(this).closest('tr').attr('data-is-collection') === '1') {
+            editCollection(id);
+        } else {
+            editAlbum(id);
+        }
     });
 }
 
@@ -61,6 +65,7 @@ function editAlbum(id) {
         BootstrapDialog.show({
             draggable: true,
             size: BootstrapDialog.SIZE_WIDE,
+            cssClass: 'album-management-dialog',
             title: 'Edit Album <b>' + data.name + '</b>',
             message: function () {
                 var inputs = '<div id="album" album-id="' + id + '" class="hidden"><div id="album-title">' + data.name + '</div></div><input placeholder="Album Name" id="new-album-name" type="text" class="form-control" value="' + data.name + '" />' + '<input placeholder="Album Description" id="new-album-description" type="text" class="form-control" value="' + data.description + '" />' + '<input placeholder="Album Date" id="new-album-date" type="date" class="form-control" value="' + data.date + '" />' + '<p></p>' + '<div id="upload-container"></div>' + '<div id="resize-progress" class="progress">' + '<div class="progress-bar progress-bar-striped active upload-progress-full" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">Checking files...</div></div>';
@@ -123,6 +128,13 @@ function editAlbum(id) {
                     });
                 }
             }, {
+                icon: 'glyphicon glyphicon-picture',
+                label: ' Choose Cover',
+                cssClass: 'btn-info',
+                action: function () {
+                    openAlbumCoverPicker(id);
+                }
+            }, {
                 icon: 'glyphicon glyphicon-refresh',
                 label: ' Make Thumbnails',
                 cssClass: 'btn-warning',
@@ -159,7 +171,6 @@ function editAlbum(id) {
                         name: $('#new-album-name').val(),
                         description: $('#new-album-description').val(),
                         date: $('#new-album-date').val(),
-                        code: $('#new-album-code').val(),
                     }).done(function (data) {
                         if (data === "") {
                             dialogItself.close();

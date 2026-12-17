@@ -1,19 +1,63 @@
 // Shared album management helpers.
 
+// Keep album and collection URL generation in one place. Escape all
+// user-controlled album names, including within management tables.
+function escapeAlbumListHtml(value) {
+    return String(value).replace(/[&<>"']/g, function (character) {
+        return {
+            '&': '&amp;',
+            '<': '&lt;',
+            '>': '&gt;',
+            '"': '&quot;',
+            "'": '&#39;'
+        }[character];
+    });
+}
+
+function albumRowLink(row) {
+    const path = row.isCollection ? 'collection.php?collection=' : 'album.php?album=';
+    return "<a href='" + path + encodeURIComponent(String(row.id)) + "'>" +
+        escapeAlbumListHtml(row.name) + "</a>";
+}
+
+
+// Used by ordinary album and collection dialogs: one place to escape
+// values and keep the site's familiar metadata inputs consistent.
+function albumMetadataInputs(prefix, noun, details) {
+    const values = details || {};
+    const field = function (name, title, type) {
+        const value = name === 'date' ? String(values[name] || '').slice(0, 10) : String(values[name] || '');
+        return '<input placeholder="' + noun + ' ' + title + '" aria-label="' + noun + ' ' + title +
+            '" id="' + prefix + '-' + name + '" type="' + type +
+            '" class="form-control" value="' + escapeAlbumListHtml(value) + '"/>';
+    };
+    return field('name', 'Name', 'text') +
+        field('description', 'Description', 'text') +
+        field('date', 'Date', 'date');
+}
+
+function albumThumbnailState(row) {
+    if (row.isCollection || Number.parseInt(row.images, 10) === 0) {
+        return {label: 'N/A', style: 'default'};
+    }
+    if (row.thumbsCreated === true || String(row.thumbsCreated) === '1') {
+        return {label: 'Ready', style: 'success'};
+    }
+    return {label: 'Missing', style: 'warning'};
+}
+
 function thumbnailStatus(row) {
-    if (Number.parseInt(row.images, 10) === 0) {
-        return '<span class="label label-default">N/A</span>';
-    }
-    if (String(row.thumbsCreated) === '1') {
-        return '<span class="label label-success">Ready</span>';
-    }
-    return '<span class="label label-warning">Missing</span>';
+    const status = albumThumbnailState(row);
+    return '<span class="label label-' + status.style + '">' + status.label + '</span>';
 }
 
 function albumManagementColumns(actionColumn) {
     return [actionColumn, {
         "data": function (row) {
-            return "<a href='album.php?album=" + row.id + "'>" + row.name + "</a>";
+            const expand = row.isCollection
+                ? '<button type="button" class="btn btn-xs btn-default collection-expand-btn" aria-label="Expand collection" title="Expand collection"><i class="fa fa-caret-right"></i></button> '
+                : '';
+            return expand + albumRowLink(row);
         },
         "className": "album-name",
         "targets": 1
@@ -38,16 +82,15 @@ function albumManagementColumns(actionColumn) {
 
 function setAlbumRowId(nRow, aData) {
     $(nRow).attr('album-id', aData.id);
+    $(nRow).attr('data-is-collection', aData.isCollection ? '1' : '0');
 }
 
-function openCreateAlbumDialog() {
+function openCreateAlbumDialog(parentId) {
     BootstrapDialog.show({
         draggable: true,
         title: 'Add A New Album',
         message: function () {
-            return '<input placeholder="Album Name" id="new-album-name" type="text" class="form-control"/>' +
-                '<input placeholder="Album Description" id="new-album-description" type="text" class="form-control"/>' +
-                '<input placeholder="Album Date" id="new-album-date" type="date" class="form-control"/>';
+            return albumMetadataInputs('new-album', 'Album', {});
         },
         buttons: [{
             icon: 'glyphicon glyphicon-folder-close',
@@ -66,19 +109,45 @@ function openCreateAlbumDialog() {
                     date: $('#new-album-date').val()
                 }).done(function (data) {
                     if ($.isNumeric(data) && data !== '0') {
-                        $('#albums').DataTable().row.add({
-                            "id": data,
-                            "name": $('#new-album-name').val(),
-                            "description": $('#new-album-description').val(),
-                            "date": $('#new-album-date').val(),
-                            "images": "0",
-                            "thumbsCreated": "0",
-                            "lastAccessed": "0000-00-00 00:00:00",
-                            "location": "",
-                            "code": ""
-                        }).draw(false);
-                        dialogItself.close();
-                        editAlbum(data);
+                        if (parentId !== undefined && parentId !== null) {
+                            // Use the same album creation workflow for children:
+                            // only the organizational attachment is new.
+                            $.post('/api/set-album-parent.php', {
+                                album: data,
+                                parent: parentId
+                            }).done(function () {
+                                dialogItself.close();
+                                if ($('#albums').length) {
+                                    $('#albums').DataTable().ajax.reload(null, false);
+                                    editAlbum(data);
+                                } else {
+                                    // New children can also be created from the parent
+                                    // landing page, which has no album DataTable.
+                                    window.location.reload();
+                                }
+                            }).fail(function (xhr) {
+                                const message = xhr.responseText || 'The album was created, but could not be added to the collection.';
+                                // Do not delete a successfully created album on
+                                // a failed attachment. It stays standalone.
+                                modal.find('.bootstrap-dialog-body').append(
+                                    $('<div>').addClass('alert alert-danger').text(message)
+                                );
+                            });
+                        } else {
+                            $('#albums').DataTable().row.add({
+                                "id": data,
+                                "name": $('#new-album-name').val(),
+                                "description": $('#new-album-description').val(),
+                                "date": $('#new-album-date').val(),
+                                "images": "0",
+                                "thumbsCreated": "0",
+                                "lastAccessed": "0000-00-00 00:00:00",
+                                "location": "",
+                                "code": ""
+                            }).draw(false);
+                            dialogItself.close();
+                            editAlbum(data);
+                        }
                     } else if (data === '0') {
                         modal.find('.bootstrap-dialog-body').append("<div class='alert alert-danger'><a href='#' class='close' data-dismiss='alert' aria-label='close' title='close'>×</a>Some unexpected error occurred while creating your album.<br/>Please <a class='gen' target='_blank' href='mailto:admin@saperstonestudios.com'>Contact our System Administrators</a> for more details, or try resubmitting.</div>");
                     } else {

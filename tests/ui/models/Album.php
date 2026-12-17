@@ -114,6 +114,7 @@ class Album {
     private function waitForFinderSubmission(): void {
         $this->wait->until(function () {
             return strpos($this->driver->getCurrentUrl(), '/user/album.php?album=') !== false
+                || strpos($this->driver->getCurrentUrl(), '/user/collection.php?collection=') !== false
                 || count($this->driver->findElements(WebDriverBy::cssSelector('.bootstrap-dialog .alert-danger'))) > 0;
         });
     }
