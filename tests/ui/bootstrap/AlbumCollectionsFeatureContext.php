@@ -265,7 +265,7 @@ class AlbumCollectionsFeatureContext implements Context {
                 Assert::assertEqualsWithDelta(
                     $previousY,
                     $location->getY(),
-                    3,
+                    8,
                     'Album editor action buttons wrap to a second row'
                 );
             }

@@ -2074,7 +2074,8 @@ Comment',
      * @Then /^I don't see the ability to set access$/
      */
     public function iDonTSeeTheAbilityToSetAccess() {
-        Assert::assertEquals(0, sizeof($this->driver->findElements(WebDriverBy::className('glyphicon-picture'))));
+        Assert::assertCount(0, $this->driver->findElements(WebDriverBy::id('album-users-btn')));
+        // The unrelated Choose Cover action also uses glyphicon-picture.
     }
 
     /**
