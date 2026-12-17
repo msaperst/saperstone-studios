@@ -76,6 +76,14 @@
     {
       "rule_id": "ELSA-2026-500448-openssl-libs",
       "reason": "Not applicable to the installed Oracle Linux 9 standard-stream 1:3.5.8-2.0.1.el9_8 package. ELSA-2026-500448 is an epoch-10 _fips build only (validation channel); the standard-stream 3.5.8-2.0.1 security fix is published separately in ELSA-2026-77396. References: https://linux.oracle.com/errata/ELSA-2026-500448.html and https://linux.oracle.com/errata/ELSA-2026-77396.html. Re-review if the image's OpenSSL package stream/version changes."
+    },
+    {
+      "rule_id": "ELSA-2026-500659-openssl",
+      "reason": "Not applicable to the installed Oracle Linux 9 standard-stream 1:3.5.9-1.0.1.el9_9 package. ELSA-2026-500659 applies only to the epoch-10 _fips security-validation channel; ELSA-2026-98484 provides the standard-stream 3.5.9-1.0.1 update for the identical 12 CVEs. References: https://linux.oracle.com/errata/ELSA-2026-500659.html and https://linux.oracle.com/errata/ELSA-2026-98484.html. Re-review if the image's OpenSSL package stream/version changes."
+    },
+    {
+      "rule_id": "ELSA-2026-500659-openssl-libs",
+      "reason": "Not applicable to the installed Oracle Linux 9 standard-stream 1:3.5.9-1.0.1.el9_9 package. ELSA-2026-500659 applies only to the epoch-10 _fips security-validation channel; ELSA-2026-98484 provides the standard-stream 3.5.9-1.0.1 update for the identical 12 CVEs. References: https://linux.oracle.com/errata/ELSA-2026-500659.html and https://linux.oracle.com/errata/ELSA-2026-98484.html. Re-review if the image's OpenSSL package stream/version changes."
     }
   ]
 }

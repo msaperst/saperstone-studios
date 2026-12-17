@@ -74,19 +74,19 @@ if (empty ($available)) {
 }
 
 // for each available file, zip it, and then download it
-$images = "";
+$imagePaths = array();
 $image_array = array();
 foreach ($available as $image) {
     $file = $image ['location'];
     if (file_exists(dirname(".." . $file) . "/full/" . basename($file))) {
-        $images .= dirname(".." . $file) . "/full/" . basename($file) . " ";
+        $imagePaths [] = dirname(".." . $file) . "/full/" . basename($file);
         $image_array [] = basename($file);
     } elseif (file_exists(".." . $file)) {
-        $images .= ".." . $file . " ";
+        $imagePaths [] = ".." . $file;
         $image_array [] = basename($file);
     }
 }
-if ($images == "") {
+if (empty($imagePaths)) {
     http_response_code(500);
     $response ['error'] = "No files exist for you to download. Please <a class='gen' target='_blank' href='mailto:admin@saperstonestudios.com'>contact our System Administrators</a>.";
     echo json_encode($response);
@@ -96,32 +96,30 @@ if ($images == "") {
 if (!is_dir("../tmp/")) {
     mkdir("../tmp/");
 }
-$name = str_replace(['"', "'"], "", $album->getName());
-$myFile = "../tmp/$name " . date("Y-m-d H-i-s") . ".zip";
-
-// Explode space-separated file names into an array so we can safely escape each individual path
-$imagePaths = explode(" ", trim($images));
-$escapedImages = implode(" ", array_map('escapeshellarg', $imagePaths));
-$escapedZipPath = escapeshellarg($myFile);
+$myFile = DownloadArchive::path($album->getName());
+$zipCommand = DownloadArchive::publishCommand($myFile, $imagePaths);
+$cleanupDelay = max(0, (int)getenv('CLEAN_UP_AFTER'));
+$cleanupCommand = sprintf('sleep %d; rm -f -- %s', $cleanupDelay, escapeshellarg($myFile));
 
 if (count($image_array) > 100) {
-    // Safely run in the background
-    system("zip -j $escapedZipPath $escapedImages > /dev/null 2>&1 &");
+    // Start retention only once a complete archive is ready.
+    system("($zipCommand && ($cleanupCommand)) > /dev/null 2>&1 &");
     $response ['message'] = "Due to the large number of images, this download will take a while. " .
         "Please enter your email to receive a link to the files once they are ready for download";
 } else {
-    $command = shell_exec("zip -j $escapedZipPath $escapedImages");
+    $exitCode = 0;
+    exec("$zipCommand 2>&1", $output, $exitCode);
+    if ($exitCode !== 0 || !is_file($myFile)) {
+        error_log("Download ZIP creation failed (exit code $exitCode)");
+        http_response_code(500);
+        echo json_encode(['error' => 'Unable to create the download archive. Please try again.']);
+        $sql->disconnect();
+        exit();
+    }
+    system("($cleanupCommand) > /dev/null 2>&1 &");
 }
 $response ['file'] = $myFile;
 echo json_encode($response);
-//remove our file after a specified amount of time
-$cleanupDelay = (int)getenv('CLEAN_UP_AFTER');
-$cmd = sprintf(
-    "bash -c 'sleep %d; rm -f \"$1\"' _ %s > /dev/null 2>&1 &",
-    $cleanupDelay,
-    escapeshellarg($myFile)
-);
-system($cmd);
 
 // update our user records table
 if ($systemUser->getId()) {
