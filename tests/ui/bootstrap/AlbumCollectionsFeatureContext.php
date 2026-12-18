@@ -436,10 +436,14 @@ class AlbumCollectionsFeatureContext implements Context {
     /** @When /^I attach album (\d+) from the collection editor$/ */
     public function attachFromCollectionPage(int $albumId): void {
         $this->lastDialogButton('Attach Existing Album')->click();
-        $selector = WebDriverBy::id('collection-attach-album');
-        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated($selector));
-        $picker = $this->driver->findElement($selector);
-        $picker->findElement(WebDriverBy::cssSelector('option[value="' . $albumId . '"]'))->click();
+        // The picker intentionally renders only the first 100 matches.
+        // Narrow the choices rather than assuming any album is in that batch.
+        $filter = WebDriverBy::id('collection-attach-filter');
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated($filter));
+        $this->driver->findElement($filter)->sendKeys('Album ' . $albumId);
+        $option = WebDriverBy::cssSelector('#collection-attach-album option[value="' . $albumId . '"]');
+        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated($option));
+        $this->driver->findElement($option)->click();
         $this->lastDialogButton('Attach Album')->click();
         $this->waitForAlbumParent($albumId);
         $this->lastDialogButton('Done')->click();
@@ -640,7 +644,9 @@ class AlbumCollectionsFeatureContext implements Context {
         $button = WebDriverBy::id('add-collection-btn');
         $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
         $this->driver->findElement($button)->click();
-        $input = $this->driver->findElement(WebDriverBy::id('new-collection-name'));
+        $inputLocator = WebDriverBy::id('new-collection-name');
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated($inputLocator));
+        $input = $this->driver->findElement($inputLocator);
         $input->clear();
         $input->sendKeys($name);
         $this->lastDialogButton('Create Collection')->click();
