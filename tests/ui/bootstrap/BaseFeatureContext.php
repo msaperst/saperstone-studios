@@ -164,6 +164,58 @@ class BaseFeatureContext implements Context {
     }
 
     /**
+     * Test native input delivery on the *failed page* before navigating away.
+     * The existing isolated-data-document probe cannot detect page-specific
+     * interception or input dispatch failures that navigation clears.
+     */
+    private function probeCurrentPageInput(): array {
+        $result = [];
+        try {
+            $this->driver->executeScript(<<<'JS'
+                const wrapper = document.createElement('div');
+                wrapper.id = '__behat-input-probe';
+                wrapper.style.cssText = 'position:fixed;top:100px;left:20px;z-index:2147483647;' +
+                    'background:white;padding:4px;';
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.id = '__behat-input-probe-click';
+                button.textContent = 'Probe';
+                const input = document.createElement('input');
+                input.id = '__behat-input-probe-keys';
+                input.type = 'text';
+                input.setAttribute('aria-label', 'Test-only input probe');
+                wrapper.append(button, input);
+                document.body.append(wrapper);
+                window.__behatProbeClicks = 0;
+                button.addEventListener('click', () => window.__behatProbeClicks++);
+                JS);
+            $this->driver->findElement(WebDriverBy::id('__behat-input-probe-click'))->click();
+            $result['clickDelivered'] = $this->driver->executeScript(
+                'return window.__behatProbeClicks === 1;'
+            );
+            $input = $this->driver->findElement(WebDriverBy::id('__behat-input-probe-keys'));
+            $input->sendKeys('webdriver-probe');
+            $result['keysDelivered'] = $input->getAttribute('value') === 'webdriver-probe';
+            $result['traceEvents'] = $this->driver->executeScript(
+                'return window.__behatInputTrace ? window.__behatInputTrace.events.slice(-8)' .
+                '.map(event => ({type:event.type,trusted:event.trusted,target:event.target})) : null;'
+            );
+        } catch (\Throwable $exception) {
+            $result['error'] = get_class($exception);
+        } finally {
+            try {
+                $this->driver->executeScript(
+                    "document.getElementById('__behat-input-probe')?.remove();" .
+                    "delete window.__behatProbeClicks;"
+                );
+            } catch (\Throwable $exception) {
+                $result['cleanupError'] = get_class($exception);
+            }
+        }
+        return $result;
+    }
+
+    /**
      * On failure, exercise real WebDriver input on an isolated document after
      * capturing application state. No retries or changes to the test result.
      */
@@ -324,9 +376,13 @@ class BaseFeatureContext implements Context {
             } catch (\Throwable $exception) {
                 error_log('Browser state unavailable: ' . $exception->getMessage());
             }
+            $inputProbes = [
+                'failedPage' => $this->probeCurrentPageInput(),
+                'freshDocument' => $this->probeBrowserInput()
+            ];
             file_put_contents(
                 BaseFeatureContext::reportDir . 'screenshots' . DIRECTORY_SEPARATOR . $safeScenarioName . '.input-probe.json',
-                json_encode($this->probeBrowserInput(), JSON_PRETTY_PRINT)
+                json_encode($inputProbes, JSON_PRETTY_PRINT)
             );
         }
         if (isset($this->driver)) {
