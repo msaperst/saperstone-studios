@@ -83,6 +83,11 @@ class LoginFeatureContext implements Context {
             $checkbox->click();
         }
         $this->driver->findElement(WebDriverBy::id('bs-gdpr-cookies-modal-accept-btn'))->click();
+        // The next action may open login; don't click through the fading
+        // cookie modal while it is still intercepting pointer events.
+        $this->wait->until(WebDriverExpectedCondition::invisibilityOfElementLocated(
+            WebDriverBy::id('bs-gdpr-cookies-modal')
+        ));
     }
 
     /**
