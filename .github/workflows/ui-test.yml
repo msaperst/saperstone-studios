@@ -65,14 +65,14 @@ jobs:
           - name: Behat Comparison (Firefox)
             browser: firefox
             scope: focused
-          - name: Behat Album Diagnostics (Chrome, trace on)
+          - name: Behat Album Diagnostics (Chrome, headless)
             browser: chrome
             scope: album-debug
-            trace: "1"
-          - name: Behat Album Diagnostics (Chrome, trace off)
+            mode: headless
+          - name: Behat Album Diagnostics (Chrome, Xvfb headed)
             browser: chrome
             scope: album-debug
-            trace: "0"
+            mode: xvfb
     env:
       BROWSER: ${{ matrix.browser }}
       HEADLESS: "true"
@@ -101,6 +101,10 @@ jobs:
           # which is an unnecessary external dependency and can time out.
           sudo apt-get update -qq
           sudo apt-get install -y imagemagick
+          if [[ "${{ matrix.mode }}" == xvfb ]]; then
+            # Run real headed Chrome on a virtual display in this one comparison job.
+            sudo apt-get install -y xvfb xauth
+          fi
           if [[ "$BROWSER" == firefox ]]; then
             firefox --version
             "${GECKOWEBDRIVER}/geckodriver" --version
@@ -131,19 +135,27 @@ jobs:
           COMPOSER_PROCESS_TIMEOUT: 2700
         run: composer ui-behat-test
 
-      # A/B comparison: same album scenarios with the diagnostic observer
-      # enabled/disabled. Capture failures without retrying failed steps.
-      - name: Reproduce album input with trace ${{ matrix.trace }}
+      # A/B comparison: identical Chrome version, scenarios, assertions and
+      # diagnostic instrumentation. Only Chrome's display mode changes.
+      # Both attempts count toward the job result; a pass never hides a failure.
+      - name: Reproduce album input in ${{ matrix.mode }} mode
         if: matrix.scope == 'album-debug'
         env:
-          BEHAT_INPUT_TRACE: ${{ matrix.trace }}
           COMPOSER_PROCESS_TIMEOUT: 2700
+          DISPLAY_MODE: ${{ matrix.mode }}
         run: |
           mkdir -p reports/behat-comparison
           status=0
           for attempt in 1 2; do
-            echo "::group::album trace=$BEHAT_INPUT_TRACE attempt=$attempt"
-            composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
+            echo "::group::Chrome $DISPLAY_MODE attempt $attempt"
+            if [[ "$DISPLAY_MODE" == xvfb ]]; then
+              # HEADLESS=false ensures ChromeOptions does not add -headless.
+              # xvfb-run provides a private X display; don't retry failed steps.
+              xvfb-run -a -s "-screen 0 1440x900x24" env HEADLESS=false \
+                composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
+            else
+              HEADLESS=true composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
+            fi
             mv reports/behat "reports/behat-comparison/attempt-$attempt"
             echo "::endgroup::"
           done
@@ -196,7 +208,7 @@ jobs:
         run: |
           mkdir -p reports/behat
           {
-            echo "BROWSER=$BROWSER HEADLESS=$HEADLESS"
+            echo "BROWSER=$BROWSER HEADLESS=$HEADLESS MODE=${{ matrix.mode || 'default' }}"
             if [[ "$BROWSER" == firefox ]]; then
               firefox --version
               "${GECKOWEBDRIVER}/geckodriver" --version
@@ -216,7 +228,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: behat-reports-${{ matrix.browser }}-${{ matrix.scope }}
+          name: behat-reports-${{ matrix.browser }}-${{ matrix.scope }}-${{ matrix.mode || 'default' }}
           path: |
             reports/behat
             reports/behat-comparison
