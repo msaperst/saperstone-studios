@@ -150,7 +150,9 @@ class BaseFeatureContext implements Context {
      * @BeforeStep
      */
     public function observeBrowserInput(BeforeStepScope $scope): void {
-        if (!isset($this->driver)) {
+        // Diagnostic A/B only: compare browser workflows with and without
+        // the test-only event observer. Failure probes remain enabled.
+        if (!isset($this->driver) || getenv('BEHAT_INPUT_TRACE') === '0') {
             return;
         }
         try {

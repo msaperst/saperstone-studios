@@ -65,6 +65,14 @@ jobs:
           - name: Behat Comparison (Firefox)
             browser: firefox
             scope: focused
+          - name: Behat Album Diagnostics (Chrome, trace on)
+            browser: chrome
+            scope: album-debug
+            trace: "1"
+          - name: Behat Album Diagnostics (Chrome, trace off)
+            browser: chrome
+            scope: album-debug
+            trace: "0"
     env:
       BROWSER: ${{ matrix.browser }}
       HEADLESS: "true"
@@ -122,6 +130,24 @@ jobs:
         env:
           COMPOSER_PROCESS_TIMEOUT: 2700
         run: composer ui-behat-test
+
+      # A/B comparison: same album scenarios with the diagnostic observer
+      # enabled/disabled. Capture failures without retrying failed steps.
+      - name: Reproduce album input with trace ${{ matrix.trace }}
+        if: matrix.scope == 'album-debug'
+        env:
+          BEHAT_INPUT_TRACE: ${{ matrix.trace }}
+          COMPOSER_PROCESS_TIMEOUT: 2700
+        run: |
+          mkdir -p reports/behat-comparison
+          status=0
+          for attempt in 1 2; do
+            echo "::group::album trace=$BEHAT_INPUT_TRACE attempt=$attempt"
+            composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
+            mv reports/behat "reports/behat-comparison/attempt-$attempt"
+            echo "::endgroup::"
+          done
+          exit "$status"
 
       # Same scenario selection and two attempts per browser; a failed attempt
       # is never replaced by a later success. Keep each report independently.
