@@ -20,6 +20,7 @@ class AlbumCollectionsFeatureContext implements Context {
     private $driver;
     private WebDriverWait $wait;
     private ?string $collectionName = null;
+    private ?int $newCollectionId = null;
 
     /** @BeforeScenario */
     public function setup(BeforeScenarioScope $scope): void {
@@ -27,17 +28,24 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->driver = $driver;
         $this->wait = new WebDriverWait($driver, 12);
         $this->collectionName = null;
+        $this->newCollectionId = null;
     }
 
     /** @AfterScenario */
     public function cleanup(): void {
-        if ($this->collectionName === null) {
+        if ($this->collectionName === null && $this->newCollectionId === null) {
             return;
         }
         $sql = new Sql();
         try {
-            $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [self::COLLECTION_ID]);
-            $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::COLLECTION_ID]);
+            if ($this->collectionName !== null) {
+                $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [self::COLLECTION_ID]);
+                $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::COLLECTION_ID]);
+            }
+            if ($this->newCollectionId !== null) {
+                $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [$this->newCollectionId]);
+                $sql->executeStatement('DELETE FROM albums WHERE id = ?', [$this->newCollectionId]);
+            }
         } finally {
             $sql->disconnect();
         }
@@ -428,11 +436,29 @@ class AlbumCollectionsFeatureContext implements Context {
     /** @When /^I attach album (\d+) from the collection editor$/ */
     public function attachFromCollectionPage(int $albumId): void {
         $this->lastDialogButton('Attach Existing Album')->click();
-        $selector = WebDriverBy::id('collection-attach-album');
-        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated($selector));
-        $picker = $this->driver->findElement($selector);
-        $picker->findElement(WebDriverBy::cssSelector('option[value="' . $albumId . '"]'))->click();
+        // The picker intentionally renders only the first 100 matches.
+        // Narrow the choices rather than assuming any album is in that batch.
+        $filter = WebDriverBy::id('collection-attach-filter');
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated($filter));
+        $this->driver->findElement($filter)->sendKeys('Album ' . $albumId);
+        $option = WebDriverBy::cssSelector('#collection-attach-album option[value="' . $albumId . '"]');
+        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated($option));
+        $this->driver->findElement($option)->click();
         $this->lastDialogButton('Attach Album')->click();
+        $this->waitForAlbumParent($albumId);
+        $this->lastDialogButton('Done')->click();
+    }
+
+    private function waitForAlbumParent(int $albumId): void {
+        $this->wait->until(function () use ($albumId) {
+            $sql = new Sql();
+            try {
+                $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
+                return $row !== null && (int)$row['parent'] === self::COLLECTION_ID;
+            } finally {
+                $sql->disconnect();
+            }
+        });
     }
 
     /** @Then /^gallery (\d+) appears on the collection landing page$/ */
@@ -611,5 +637,89 @@ class AlbumCollectionsFeatureContext implements Context {
             }
         }
         Assert::fail("No '$label' button in the current dialog");
+    }
+
+    /** @When /^I create a collection named "([^"]+)" from the albums page$/ */
+    public function createCollectionFromPage(string $name): void {
+        $button = WebDriverBy::id('add-collection-btn');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
+        $inputLocator = WebDriverBy::id('new-collection-name');
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated($inputLocator));
+        $input = $this->driver->findElement($inputLocator);
+        $input->clear();
+        $input->sendKeys($name);
+        $this->lastDialogButton('Create Collection')->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::id('collection-code')
+        ));
+        $sql = new Sql();
+        try {
+            $row = $sql->getRow(
+                'SELECT id FROM albums WHERE isCollection = 1 AND name = ? ORDER BY id DESC LIMIT 1',
+                [$name]
+            );
+            Assert::assertNotNull($row);
+            $this->newCollectionId = (int)$row['id'];
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    /** @When /^I set the new collection code to "([^"]+)"$/ */
+    public function setNewCollectionCode(string $code): void {
+        Assert::assertNotNull($this->newCollectionId);
+        $field = $this->driver->findElement(WebDriverBy::id('collection-code'));
+        $field->clear();
+        $field->sendKeys($code);
+        $this->lastDialogButton('Save Details')->click();
+        $this->wait->until(function () use ($code) {
+            $sql = new Sql();
+            try {
+                $row = $sql->getRow('SELECT code FROM albums WHERE id = ?', [$this->newCollectionId]);
+                return $row !== null && $row['code'] === $code;
+            } finally {
+                $sql->disconnect();
+            }
+        });
+    }
+
+    /** @When /^I open the filtered album attachment picker$/ */
+    public function openFilteredAttachPicker(): void {
+        $this->lastDialogButton('Attach Existing Album')->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::id('collection-attach-filter')
+        ));
+    }
+
+    /** @When /^I filter the available albums by "([^"]+)"$/ */
+    public function filterAlbums(string $filter): void {
+        $input = $this->driver->findElement(WebDriverBy::id('collection-attach-filter'));
+        $input->clear();
+        $input->sendKeys($filter);
+        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated(
+            WebDriverBy::id('collection-attach-count')
+        ));
+    }
+
+    /** @When /^I attach album (\d+) from the filtered picker$/ */
+    public function attachFromFilteredPicker(int $albumId): void {
+        $option = WebDriverBy::cssSelector('#collection-attach-album option[value="' . $albumId . '"]');
+        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated($option));
+        $this->driver->findElement($option)->click();
+        $this->lastDialogButton('Attach Album')->click();
+        $this->waitForAlbumParent($albumId);
+    }
+
+    /** @Then /^the album filter still reads "([^"]+)"$/ */
+    public function filteredPickerKeepsSearch(string $filter): void {
+        Assert::assertSame($filter, $this->driver->findElement(
+            WebDriverBy::id('collection-attach-filter')
+        )->getAttribute('value'));
+    }
+
+    /** @When /^I finish attaching albums$/ */
+    public function finishFilteredAttachments(): void {
+        $this->lastDialogButton('Done')->click();
     }
 }
