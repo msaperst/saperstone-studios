@@ -10,7 +10,7 @@ $(document).ready(function () {
                 "orderable": false,
                 "searchable": false,
                 "data": function (row) {
-                    return '<button type="button" class="btn btn-xs btn-warning edit-album-btn" title="Edit ' + row.name + ' Album Details"><i class="fa fa-pencil-square-o"></i></button>  <button type="button" class="btn btn-xs btn-success view-album-log-btn" title="View ' + row.name + ' Activities"><i class="fa fa-bars"></i></button>';
+                    return '<button type="button" class="btn btn-xs btn-warning edit-album-btn" title="Edit ' + escapeAlbumListHtml(row.name) + ' Album Details"><i class="fa fa-pencil-square-o"></i></button>  <button type="button" class="btn btn-xs btn-success view-album-log-btn" title="View ' + escapeAlbumListHtml(row.name) + ' Activities"><i class="fa fa-bars"></i></button>';
                 },
                 "targets": 0
             }).concat([{
@@ -42,7 +42,11 @@ $(document).ready(function () {
 function setupEdit() {
     $('.edit-album-btn').off().click(function () {
         var id = $(this).closest('tr').attr('album-id');
-        editAlbum(id);
+        if ($(this).closest('tr').attr('data-is-collection') === '1') {
+            editCollection(id);
+        } else {
+            editAlbum(id);
+        }
     });
     $('.view-album-log-btn').off().click(function () {
         viewLogs($(this).closest('tr').attr('album-id'));
@@ -56,6 +60,7 @@ function editAlbum(id) {
         BootstrapDialog.show({
             draggable: true,
             size: BootstrapDialog.SIZE_WIDE,
+            cssClass: 'album-management-dialog',
             title: 'Edit Album <b>' + data.name + '</b>',
             message: function () {
                 return '<div id="album" album-id="' + id + '" class="hidden"><div id="album-title">' + data.name + '</div></div><input placeholder="Album Name" id="new-album-name" type="text" class="form-control" value="' + data.name + '" />' + '<input placeholder="Album Description" id="new-album-description" type="text" class="form-control" value="' + data.description + '" />' + '<input placeholder="Album Date" id="new-album-date" type="date" class="form-control" value="' + data.date + '" />' + '<p></p>' + '<input placeholder="Album Code" id="new-album-code" type="text" class="form-control" value="' + data.code + '" />' + '<p></p>' + '<div id="upload-container"></div>' + '<div id="resize-progress" class="progress">' + '<div class="progress-bar progress-bar-striped active upload-progress-full" role="progressbar" aria-valuenow="100" aria-valuemin="0" aria-valuemax="100">Checking files...</div></div>';
@@ -97,6 +102,9 @@ function editAlbum(id) {
                                 }).done(function () {
                                     if ($('#albums').length) {
                                         album_table.ajax.reload(null, false);
+                                    } else if ($('#collection-galleries').length) {
+                                        $('#collection-galleries .album-collection-card[data-child-album-id="' +
+                                            id + '"]').remove();
                                     }
                                     dialogInItself.close();
                                     dialogItself.close();
@@ -123,6 +131,13 @@ function editAlbum(id) {
                             }
                         }]
                     });
+                }
+            }, {
+                icon: 'glyphicon glyphicon-picture',
+                label: ' Choose Cover',
+                cssClass: 'btn-info',
+                action: function () {
+                    openAlbumCoverPicker(id);
                 }
             }, {
                 icon: 'glyphicon glyphicon-refresh',
@@ -167,6 +182,11 @@ function editAlbum(id) {
                             dialogItself.close();
                             if ($('#albums').length) {
                                 album_table.ajax.reload(null, false);
+                            } else if ($('#collection-galleries').length) {
+                                // This shared editor also opens from collection cards.
+                                // Keep the page's title in sync without navigation.
+                                $('#collection-galleries .album-collection-card[data-child-album-id="' +
+                                    id + '"] h3').text($('#new-album-name').val());
                             }
                             enableDialogButtons(dialogItself);
                         } else {
