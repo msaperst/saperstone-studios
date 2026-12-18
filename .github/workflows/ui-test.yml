@@ -134,7 +134,15 @@ jobs:
           status=0
           for attempt in 1 2; do
             echo "::group::$BROWSER comparison attempt $attempt"
-            composer ui-behat-test -- --tags='@album,@albums,@blog,@login,@navigation,@profile' || status=1
+            if [[ "$BROWSER" == firefox ]]; then
+              # Firefox is significantly slower than Chrome: two complete
+              # 305-scenario passes exceed the 50-minute job timeout. Keep
+              # targeted cross-browser interaction coverage in both passes.
+              tags='@album,@login,@profile'
+            else
+              tags='@album,@albums,@blog,@login,@navigation,@profile'
+            fi
+            composer ui-behat-test -- --tags="$tags" || status=1
             mv reports/behat "reports/behat-comparison/attempt-$attempt"
             echo "::endgroup::"
           done

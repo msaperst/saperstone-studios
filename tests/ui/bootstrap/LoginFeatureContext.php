@@ -88,6 +88,11 @@ class LoginFeatureContext implements Context {
         $this->wait->until(WebDriverExpectedCondition::invisibilityOfElementLocated(
             WebDriverBy::id('bs-gdpr-cookies-modal')
         ));
+        // Bootstrap removes its backdrop separately from the dialog.
+        // Firefox can otherwise intercept the next click during fade-out.
+        $this->wait->until(WebDriverExpectedCondition::invisibilityOfElementLocated(
+            WebDriverBy::cssSelector('.modal-backdrop')
+        ));
     }
 
     /**
