@@ -48,6 +48,15 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         ]));
     }
 
+    public function testUnauthorizedCollectionAndChildShowCodeRecoveryWithoutGrantingAccess(): void {
+        foreach (['user/collection.php?collection=98870', 'user/album.php?album=98871'] as $path) {
+            $response = $this->get($path);
+            self::assertSame(401, $response->getStatusCode());
+            self::assertStringContainsString('enter your album or collection code', (string)$response->getBody());
+            self::assertStringContainsString('href=\'/#album\'', (string)$response->getBody());
+        }
+    }
+
     public function testParentUsesSiteHeaderBreadcrumbsAndProtectedChildCards(): void {
         $this->adminLogin();
         $response = $this->get('user/collection.php?collection=98870');
