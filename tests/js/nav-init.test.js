@@ -6,6 +6,7 @@ function createReadyContext(options = {}) {
     const elements = new Map();
     const calls = {
         consent: [],
+        postRequests: [],
         expiredCookies: [],
         createdCookies: [],
         reloads: 0,
@@ -121,6 +122,16 @@ function createReadyContext(options = {}) {
         }
         return element(String(selector));
     }
+
+    $.post = (url) => {
+        calls.postRequests.push(url);
+        return {
+            always(callback) {
+                callback();
+                return this;
+            }
+        };
+    };
 
     $.isNumeric = (value) => value !== null && value !== '' && !Number.isNaN(Number(value));
 
@@ -321,4 +332,22 @@ test('nav hash change opens the album finder only for album hashes', () => {
     context.window.location.hash = '#not-album';
     context.window.onhashchange();
     assert.equal(dialogCount, 0);
+});
+
+test('nav persists previously unlocked albums when visitors accept preference cookies', () => {
+    const {calls, element} = createReadyContext({cookies: {}});
+    const handler = element('__document__').handlers.get('cookiePreferencesChanged');
+
+    handler({}, ['necessary', 'preferences']);
+    assert.deepEqual(calls.postRequests, ['/api/persist-album-access.php']);
+    assert.equal(calls.reloads, 0);
+
+    handler({}, ['necessary', 'preferences']);
+    assert.equal(calls.postRequests.length, 1);
+});
+
+test('nav does not persist album access when visitors reject preference cookies', () => {
+    const {calls, element} = createReadyContext({cookies: {}});
+    element('__document__').handlers.get('cookiePreferencesChanged')({}, ['necessary']);
+    assert.deepEqual(calls.postRequests, []);
 });
