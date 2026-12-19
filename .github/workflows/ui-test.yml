@@ -105,7 +105,7 @@ jobs:
             # Chrome is launched by ChromeDriver, not by the Behat client.
             # Start Xvfb *before* ChromeDriver, and give the driver the
             # DISPLAY it must pass to its Chrome child processes.
-            sudo apt-get install -y xvfb xauth
+            sudo apt-get install -y xvfb xauth x11-utils
             export DISPLAY=:99
             Xvfb "$DISPLAY" -screen 0 1440x900x24 -nolisten tcp \
               > "${RUNNER_TEMP}/xvfb.log" 2>&1 &
