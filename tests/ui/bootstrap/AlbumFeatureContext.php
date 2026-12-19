@@ -1016,7 +1016,11 @@ class AlbumFeatureContext implements Context {
         $closeButtons = $modal->findElements(WebDriverBy::xpath(".//button[normalize-space(.)='Close']"));
         Assert::assertNotEmpty($closeButtons, 'Expected the album details modal to have a Close button');
         $closeButtons[count($closeButtons) - 1]->click();
-        $this->wait->until(WebDriverExpectedCondition::not(WebDriverExpectedCondition::visibilityOf($modal)));
+        // Bootstrap removes the dialog node after the close transition.
+        // Re-locate it rather than polling a stale WebElement reference.
+        $this->wait->until(WebDriverExpectedCondition::invisibilityOfElementLocated(
+            WebDriverBy::cssSelector('.bootstrap-dialog.modal.in')
+        ));
     }
 
     /**

@@ -49,9 +49,33 @@ jobs:
           if-no-files-found: warn
 
   behat_tests:
-    name: Behat Testing
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Behat Testing
+            browser: chrome
+            scope: full
+          - name: Behat Comparison (Chrome)
+            browser: chrome
+            scope: focused
+          - name: Behat Comparison (Firefox)
+            browser: firefox
+            scope: focused
+          - name: Behat Album Diagnostics (Chrome, headless)
+            browser: chrome
+            scope: album-debug
+            mode: headless
+          - name: Behat Album Diagnostics (Chrome, Xvfb headed)
+            browser: chrome
+            scope: album-debug
+            mode: xvfb
+    env:
+      BROWSER: ${{ matrix.browser }}
+      HEADLESS: "true"
 
     steps:
       - name: Checkout 🛎️
@@ -77,9 +101,35 @@ jobs:
           # which is an unnecessary external dependency and can time out.
           sudo apt-get update -qq
           sudo apt-get install -y imagemagick
-          google-chrome --version
-          "${CHROMEWEBDRIVER}/chromedriver" --version
-          "${CHROMEWEBDRIVER}/chromedriver" --port=4444 > "${RUNNER_TEMP}/chromedriver.log" 2>&1 &
+          if [[ "${{ matrix.mode }}" == xvfb ]]; then
+            # Chrome is launched by ChromeDriver, not by the Behat client.
+            # Start Xvfb *before* ChromeDriver, and give the driver the
+            # DISPLAY it must pass to its Chrome child processes.
+            sudo apt-get install -y xvfb xauth
+            export DISPLAY=:99
+            Xvfb "$DISPLAY" -screen 0 1440x900x24 -nolisten tcp \
+              > "${RUNNER_TEMP}/xvfb.log" 2>&1 &
+            echo "DISPLAY=$DISPLAY" >> "$GITHUB_ENV"
+            for attempt in {1..30}; do
+              if xdpyinfo -display "$DISPLAY" > /dev/null 2>&1; then
+                break
+              fi
+              sleep 1
+            done
+            xdpyinfo -display "$DISPLAY" > /dev/null || {
+              cat "${RUNNER_TEMP}/xvfb.log"
+              exit 1
+            }
+          fi
+          if [[ "$BROWSER" == firefox ]]; then
+            firefox --version
+            "${GECKOWEBDRIVER}/geckodriver" --version
+            "${GECKOWEBDRIVER}/geckodriver" --host 127.0.0.1 --port=4444 > "${RUNNER_TEMP}/webdriver.log" 2>&1 &
+          else
+            google-chrome --version
+            "${CHROMEWEBDRIVER}/chromedriver" --version
+            "${CHROMEWEBDRIVER}/chromedriver" --port=4444 > "${RUNNER_TEMP}/webdriver.log" 2>&1 &
+          fi
 
           # Fail with driver diagnostics if WebDriver cannot start.
           ready=false
@@ -91,26 +141,112 @@ jobs:
             sleep 1
           done
           if [[ "$ready" != true ]]; then
-            cat "${RUNNER_TEMP}/chromedriver.log"
+            cat "${RUNNER_TEMP}/webdriver.log"
             exit 1
           fi
 
       - name: Behat Tests
+        if: matrix.scope == 'full'
         env:
           COMPOSER_PROCESS_TIMEOUT: 2700
         run: composer ui-behat-test
 
+      # A/B comparison: identical Chrome version, scenarios, assertions and
+      # diagnostic instrumentation. Only Chrome's display mode changes.
+      # Both attempts count toward the job result; a pass never hides a failure.
+      - name: Reproduce album input in ${{ matrix.mode }} mode
+        if: matrix.scope == 'album-debug'
+        env:
+          COMPOSER_PROCESS_TIMEOUT: 2700
+          DISPLAY_MODE: ${{ matrix.mode }}
+        run: |
+          mkdir -p reports/behat-comparison
+          status=0
+          for attempt in 1 2; do
+            echo "::group::Chrome $DISPLAY_MODE attempt $attempt"
+            if [[ "$DISPLAY_MODE" == xvfb ]]; then
+              # The already-running ChromeDriver inherited DISPLAY during setup.
+              HEADLESS=false composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
+            else
+              HEADLESS=true composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
+            fi
+            mv reports/behat "reports/behat-comparison/attempt-$attempt"
+            echo "::endgroup::"
+          done
+          exit "$status"
+
+      # Same scenario selection and two attempts per browser; a failed attempt
+      # is never replaced by a later success. Keep each report independently.
+      - name: Repeat affected features
+        if: matrix.scope == 'focused'
+        env:
+          COMPOSER_PROCESS_TIMEOUT: 2700
+        run: |
+          mkdir -p reports/behat-comparison
+          status=0
+          for attempt in 1 2; do
+            echo "::group::$BROWSER comparison attempt $attempt"
+            if [[ "$BROWSER" == firefox ]]; then
+              # Firefox is significantly slower than Chrome: two complete
+              # 305-scenario passes exceed the 50-minute job timeout. Keep
+              # targeted cross-browser interaction coverage in both passes.
+              tags='@album,@login,@profile'
+            else
+              tags='@album,@albums,@blog,@login,@navigation,@profile'
+            fi
+            composer ui-behat-test -- --tags="$tags" || status=1
+            mv reports/behat "reports/behat-comparison/attempt-$attempt"
+            echo "::endgroup::"
+          done
+          exit "$status"
+
       - name: Behat Test Summary 📊
         if: always()
+        env:
+          SCOPE: ${{ matrix.scope }}
         run: |
-          python3 .github/scripts/test-summary.py \
-            --title "Behat Tests" \
-            --junit reports/behat/default.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$SCOPE" == full ]]; then
+            python3 .github/scripts/test-summary.py \
+              --title "Behat Tests" \
+              --junit reports/behat/default.xml | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            for attempt in 1 2; do
+              python3 .github/scripts/test-summary.py \
+                --title "$BROWSER comparison attempt $attempt" \
+                --junit "reports/behat-comparison/attempt-$attempt/default.xml" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
+          fi
+
+      - name: Capture browser environment on failure
+        if: failure()
+        run: |
+          mkdir -p reports/behat
+          {
+            echo "BROWSER=$BROWSER HEADLESS=$HEADLESS MODE=${{ matrix.mode || 'default' }}"
+            if [[ "$BROWSER" == firefox ]]; then
+              firefox --version
+              "${GECKOWEBDRIVER}/geckodriver" --version
+            else
+              google-chrome --version
+              "${CHROMEWEBDRIVER}/chromedriver" --version
+            fi
+            free -m
+            df -h /dev/shm
+            ps -eo comm,rss,%cpu --sort=-rss | sed -n '1,30p'
+          } > reports/behat/browser-environment.txt
+          if [[ -f "${RUNNER_TEMP}/webdriver.log" ]]; then
+            cp "${RUNNER_TEMP}/webdriver.log" reports/behat/webdriver.log
+          fi
+          if [[ -f "${RUNNER_TEMP}/xvfb.log" ]]; then
+            cp "${RUNNER_TEMP}/xvfb.log" reports/behat/xvfb.log
+          fi
 
       - name: Upload Behat Reports 📊
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: behat-reports
-          path: reports/behat
+          name: behat-reports-${{ matrix.browser }}-${{ matrix.scope }}-${{ matrix.mode || 'default' }}
+          path: |
+            reports/behat
+            reports/behat-comparison
           if-no-files-found: warn
