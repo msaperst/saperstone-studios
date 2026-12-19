@@ -102,8 +102,24 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y imagemagick
           if [[ "${{ matrix.mode }}" == xvfb ]]; then
-            # Run real headed Chrome on a virtual display in this one comparison job.
+            # Chrome is launched by ChromeDriver, not by the Behat client.
+            # Start Xvfb *before* ChromeDriver, and give the driver the
+            # DISPLAY it must pass to its Chrome child processes.
             sudo apt-get install -y xvfb xauth
+            export DISPLAY=:99
+            Xvfb "$DISPLAY" -screen 0 1440x900x24 -nolisten tcp \
+              > "${RUNNER_TEMP}/xvfb.log" 2>&1 &
+            echo "DISPLAY=$DISPLAY" >> "$GITHUB_ENV"
+            for attempt in {1..30}; do
+              if xdpyinfo -display "$DISPLAY" > /dev/null 2>&1; then
+                break
+              fi
+              sleep 1
+            done
+            xdpyinfo -display "$DISPLAY" > /dev/null || {
+              cat "${RUNNER_TEMP}/xvfb.log"
+              exit 1
+            }
           fi
           if [[ "$BROWSER" == firefox ]]; then
             firefox --version
@@ -149,10 +165,8 @@ jobs:
           for attempt in 1 2; do
             echo "::group::Chrome $DISPLAY_MODE attempt $attempt"
             if [[ "$DISPLAY_MODE" == xvfb ]]; then
-              # HEADLESS=false ensures ChromeOptions does not add -headless.
-              # xvfb-run provides a private X display; don't retry failed steps.
-              xvfb-run -a -s "-screen 0 1440x900x24" env HEADLESS=false \
-                composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
+              # The already-running ChromeDriver inherited DISPLAY during setup.
+              HEADLESS=false composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
             else
               HEADLESS=true composer ui-behat-test -- tests/ui/behat/album-admin.feature || status=1
             fi
@@ -222,6 +236,9 @@ jobs:
           } > reports/behat/browser-environment.txt
           if [[ -f "${RUNNER_TEMP}/webdriver.log" ]]; then
             cp "${RUNNER_TEMP}/webdriver.log" reports/behat/webdriver.log
+          fi
+          if [[ -f "${RUNNER_TEMP}/xvfb.log" ]]; then
+            cp "${RUNNER_TEMP}/xvfb.log" reports/behat/xvfb.log
           fi
 
       - name: Upload Behat Reports 📊
