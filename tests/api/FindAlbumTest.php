@@ -161,7 +161,7 @@ class FindAlbumTest extends TestCase {
         $this->assertEquals(204, $response->getStatusCode());
         $this->assertContains('searched', array_column($cookies->toArray(), 'Name'));
         $persisted = $cookies->getCookieByName('searched');
-        $this->assertSame(hash('sha256', 'albumsearch-for-me'), json_decode($persisted->getValue(), true)[999]);
+        $this->assertSame(hash('sha256', 'albumsearch-for-me'), json_decode(urldecode($persisted->getValue()), true)[999]);
     }
 
     public function testPersistSessionAccessRequiresConsentAndPost() {
@@ -171,7 +171,8 @@ class FindAlbumTest extends TestCase {
         ]);
         $response = $this->http->request('POST', 'api/persist-album-access.php', [
             'cookies' => $cookies,
-            'headers' => ['Origin' => 'http://' . getenv('DB_HOST') . ':' . getenv('HTTP_PORT')]
+            'headers' => ['Origin' => 'http://' . getenv('DB_HOST') . ':' . getenv('HTTP_PORT')],
+            'http_errors' => false
         ]);
         $this->assertSame(403, $response->getStatusCode());
         $this->assertNotContains('searched', array_column($cookies->toArray(), 'Name'));
