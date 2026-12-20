@@ -136,6 +136,30 @@ Feature: Organizational parent and child albums
     Then album 99999 remains standalone with 16 photos
     And the collection editor no longer lists album 99999
 
+  Scenario: Admin removes a gallery directly from its collection card
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And a collection named "Mitzvah" exists
+    And album 99999 exists with 16 images
+    And album 99999 belongs to that collection
+    When I am on the "user/collection.php?collection=98875" page
+    And I choose to remove album 99999 from its collection card
+    Then the detach confirmation explains that inherited access will end
+    When I confirm removing the album from the collection
+    Then album 99999 remains standalone with 16 photos
+    And gallery 99999 is absent from the collection page
+
+  Scenario: Canceling removal from a collection card keeps the gallery attached
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And a collection named "Mitzvah" exists
+    And album 99999 exists with 16 images
+    And album 99999 belongs to that collection
+    When I am on the "user/collection.php?collection=98875" page
+    And I choose to remove album 99999 from its collection card
+    And I cancel removing the album from the collection
+    Then gallery 99999 remains attached to its collection
+
   Scenario: Admin edits a child gallery directly from the collection page
     Given an enabled admin user account exists
     And I am logged in with saved credentials
