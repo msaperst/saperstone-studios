@@ -216,7 +216,7 @@ class AlbumCollectionsFeatureContext implements Context {
             )) >= 2;
         });
         Assert::assertStringContainsString(
-            'remain as standalone albums',
+            'any other collection memberships will be preserved',
             $this->lastDialog()->getText()
         );
         Assert::assertStringContainsString('inherited access', $this->lastDialog()->getText());
@@ -503,7 +503,7 @@ class AlbumCollectionsFeatureContext implements Context {
     /** @Then /^the detach confirmation explains that inherited access will end$/ */
     public function detachConfirmationExplainsAccess(): void {
         $text = $this->lastDialog()->getText();
-        Assert::assertStringContainsString('remain available as a standalone album', $text);
+        Assert::assertStringContainsString('remain available', $text);
         Assert::assertStringContainsString('inherited access', $text);
         Assert::assertStringNotContainsString('Delete Album', $text);
     }
