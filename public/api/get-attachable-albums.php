@@ -47,5 +47,5 @@ try {
     echo $exception->getMessage();
 } catch (Exception $exception) {
     Api::setErrorResponseCode($exception);
-    echo $exception->getMessage();
+    echo 'Unable to load available albums.';
 }
