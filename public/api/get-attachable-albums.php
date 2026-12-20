@@ -1,6 +1,9 @@
 <?php
 require_once dirname(__DIR__, 2) . '/src/autoloader.php';
 
+if (!Api::requireMethod('GET')) {
+    exit();
+}
 $api = new Api();
 $api->forceLoggedIn();
 try {
