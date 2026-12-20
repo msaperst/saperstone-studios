@@ -554,8 +554,15 @@ class AlbumCollectionsFeatureContext implements Context {
         );
         $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
         $this->driver->findElement($button)->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::cssSelector('.bootstrap-dialog.modal.in')
+        ));
         $this->wait->until(function () {
-            return str_contains($this->lastDialog()->getText(), 'Remove Album from Collection?');
+            $dialogs = $this->driver->findElements(
+                WebDriverBy::cssSelector('.bootstrap-dialog.modal.in')
+            );
+            return $dialogs !== [] &&
+                str_contains(end($dialogs)->getText(), 'Remove Album from Collection?');
         });
     }
 
