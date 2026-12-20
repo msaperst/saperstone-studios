@@ -297,8 +297,8 @@ class AlbumCollectionsFeatureContext implements Context {
         $sql = new Sql();
         try {
             $album = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$id]);
-            Assert::assertNotNull($album);
-            Assert::assertNull($album['collection_id']);
+            Assert::assertNull($album, 'Deleted collection must not retain this membership');
+            Assert::assertNotNull($sql->getRow('SELECT id FROM albums WHERE id = ?', [$id]));
         } finally {
             $sql->disconnect();
         }
@@ -575,7 +575,7 @@ class AlbumCollectionsFeatureContext implements Context {
             $sql = new Sql();
             try {
                 $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
-                return $row !== null && $row['collection_id'] === null;
+                return $row === null;
             } finally {
                 $sql->disconnect();
             }
