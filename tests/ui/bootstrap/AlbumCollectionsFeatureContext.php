@@ -546,6 +546,60 @@ class AlbumCollectionsFeatureContext implements Context {
         ));
     }
 
+    /** @When /^I choose to remove album (\d+) from its collection card$/ */
+    public function chooseRemoveFromCollectionCard(int $albumId): void {
+        $button = WebDriverBy::cssSelector(
+            '.album-collection-card[data-child-album-id="' . $albumId .
+            '"] .collection-detach-album-btn'
+        );
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::cssSelector('.bootstrap-dialog.modal.in')
+        ));
+        $this->wait->until(function () {
+            $dialogs = $this->driver->findElements(
+                WebDriverBy::cssSelector('.bootstrap-dialog.modal.in')
+            );
+            return $dialogs !== [] &&
+                str_contains(end($dialogs)->getText(), 'Remove Album from Collection?');
+        });
+    }
+
+    /** @When /^I cancel removing the album from the collection$/ */
+    public function cancelRemoveFromCollection(): void {
+        $this->lastDialogButton('Cancel')->click();
+        $this->wait->until(function () {
+            return count($this->driver->findElements(
+                WebDriverBy::cssSelector('.bootstrap-dialog.modal.in')
+            )) === 0;
+        });
+    }
+
+    /** @Then /^gallery (\d+) remains attached to its collection$/ */
+    public function galleryRemainsAttached(int $albumId): void {
+        $sql = new Sql();
+        try {
+            $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
+            Assert::assertNotNull($row);
+            Assert::assertSame(self::COLLECTION_ID, (int)$row['parent']);
+        } finally {
+            $sql->disconnect();
+        }
+        Assert::assertNotEmpty($this->driver->findElements(
+            WebDriverBy::cssSelector('.album-collection-card[data-child-album-id="' . $albumId . '"]')
+        ));
+    }
+
+    /** @Then /^gallery (\d+) is absent from the collection page$/ */
+    public function galleryAbsentAfterDetach(int $albumId): void {
+        $this->wait->until(function () use ($albumId) {
+            return count($this->driver->findElements(
+                WebDriverBy::cssSelector('.album-collection-card[data-child-album-id="' . $albumId . '"]')
+            )) === 0;
+        });
+    }
+
     /** @When /^I open the child album (\d+) editor from the collection page$/ */
     public function editChildFromCollectionPage(int $albumId): void {
         $button = WebDriverBy::cssSelector(

@@ -480,4 +480,20 @@ $(document).ready(function () {
     $(document).on('click', '.collection-edit-album-btn', function () {
         editAlbum(Number($(this).attr('data-album-id')));
     });
+    $(document).on('click', '.collection-detach-album-btn', function () {
+        const albumId = Number($(this).attr('data-album-id'));
+        const collectionId = Number($(this).attr('data-collection-id'));
+        $.get('/api/get-collection.php', {id: collectionId}, function (collection) {
+            const child = (collection.children || []).find(
+                entry => Number(entry.id) === albumId
+            );
+            if (!child || !collectionCanOrganize(collection, collectionRole(), collectionActorId())) {
+                BootstrapDialog.alert('This album can no longer be removed from this collection.');
+                return;
+            }
+            confirmRemoveFromCollection(collection, child, collectionReload);
+        }, 'json').fail(function (xhr) {
+            BootstrapDialog.alert(xhr.responseText || 'Unable to load collection.');
+        });
+    });
 });

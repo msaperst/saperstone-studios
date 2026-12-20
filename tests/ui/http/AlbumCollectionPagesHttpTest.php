@@ -115,6 +115,14 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
             $response, "//*[@data-child-album-id='98871']//a//button[contains(@class,'collection-edit-album-btn')]"
         ));
         self::assertStringContainsString('/js/albums-admin', (string)$response->getBody());
+        self::assertSame(1, $this->elementCount(
+            $response,
+            "//*[@data-child-album-id='98871']//button[contains(@class,'collection-detach-album-btn') and @data-album-id='98871' and @data-collection-id='98870']"
+        ));
+        self::assertSame(0, $this->elementCount(
+            $response,
+            "//*[@data-child-album-id='98871']//a//button[contains(@class,'collection-detach-album-btn')]"
+        ));
     }
 
     public function testChildOnlyUserDoesNotSeeAlbumEditActions(): void {
@@ -122,6 +130,7 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         $response = $this->get('user/collection.php?collection=98870');
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(0, $this->elementCount($response, "//*[contains(@class,'collection-edit-album-btn')]"));
+        self::assertSame(0, $this->elementCount($response, "//*[contains(@class,'collection-detach-album-btn')]"));
         self::assertStringNotContainsString('/js/albums-admin', (string)$response->getBody());
     }
 
