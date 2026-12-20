@@ -59,7 +59,7 @@ test('deletion confirmation explicitly preserves child albums and warns about ac
     });
     const config = environment.dialogs.at(-1);
     assert.match(config.message, /3 child albums/);
-    assert.match(config.message, /remain as standalone albums/);
+    assert.match(config.message, /any other collection memberships will be preserved/);
     assert.match(config.message, /inherited access/);
     assert.deepEqual(Array.from(config.buttons, button => button.label), ['Delete Collection', 'Cancel']);
 });
