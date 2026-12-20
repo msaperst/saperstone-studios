@@ -142,7 +142,7 @@ function confirmDeleteCollection(data, editDialog) {
         draggable: true,
         title: 'Delete Collection?',
         message: 'Delete "' + escapeAlbumListHtml(data.name) + '"? ' +
-            count + ' child albums will remain as standalone albums. ' +
+            count + ' child albums and any other collection memberships will be preserved. ' +
             'All photos and individual album codes will be preserved, but inherited access ' +
             'will end; some albums may become difficult for clients to find.',
         buttons: [{
@@ -312,7 +312,7 @@ function confirmRemoveFromCollection(collection, child, onSuccess) {
         title: 'Remove Album from Collection?',
         message: 'Remove "' + escapeAlbumListHtml(child.name) + '" from "' +
             escapeAlbumListHtml(collection.name) + '"? The album and all of its photos, ' +
-            'favorites and individual code will remain available as a standalone album. ' +
+            'favorites and individual code will remain available. ' +
             'Inherited access through this collection will end unless another accessible collection still grants it.',
         buttons: [{
             label: 'Remove from Collection',
