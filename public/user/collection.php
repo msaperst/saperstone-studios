@@ -93,6 +93,13 @@ $date = $collection->getDataArray()['date'];
                                     title="Edit album">
                                 <em class="fa fa-pencil-square-o" aria-hidden="true"></em> Edit
                             </button>
+                            <button type="button" class="btn btn-default btn-sm collection-detach-album-btn"
+                                    data-album-id="<?php echo $childId; ?>"
+                                    data-collection-id="<?php echo (int)$collection->getId(); ?>"
+                                    aria-label="Remove <?php echo $childName; ?> from collection"
+                                    title="Remove album from collection without deleting it">
+                                <em class="fa fa-unlink" aria-hidden="true"></em> Remove
+                            </button>
                         <?php } ?>
                     </div>
                 </div>
