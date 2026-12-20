@@ -222,3 +222,18 @@ Feature: Organizational parent and child albums
     When I finish attaching albums
     Then gallery 99999 appears on the collection landing page
     And gallery 99998 appears on the collection landing page
+
+  Scenario: Admin attaches an already-grouped album to another collection
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And a collection named "Mitzvah" exists
+    And a second collection named "Rehearsal" exists
+    And album 99999 exists with 16 images
+    And album 99999 belongs to that collection
+    When I am on the "user/collection.php?collection=98876" page
+    And I open the collection editor from its page
+    And I open the filtered album attachment picker
+    And I filter the available albums by "Album 99999"
+    And I attach album 99999 to the second collection from the filtered picker
+    Then album 99999 remains a child of both collections
+
