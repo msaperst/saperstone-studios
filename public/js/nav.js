@@ -21,6 +21,7 @@ $(function () {
     var cookies = getCookiePreferences();
     var analyticsEnabledOnLoad = cookies.includes('analytics');
     var socialEnabledOnLoad = cookies.includes('social');
+    var preferencesEnabledOnLoad = cookies.includes('preferences');
 
     my_role = $('#my-user-role').val();
     my_id = $('#my-user-id').val();
@@ -42,13 +43,23 @@ $(function () {
             clearSocialCookies();
         }
 
-        // External integrations are rendered or loaded based on the preference
-        // state at page load. Reload only when that state changes.
-        if (analyticsEnabled !== analyticsEnabledOnLoad || socialEnabled !== socialEnabledOnLoad) {
-            setTimeout(function () {
-                location.reload();
-            }, 0);
+        // A code may have been entered before the visitor selected cookie preferences.
+        // Preserve that already-validated session access before any consent-triggered reload.
+        var reloadIntegrations = analyticsEnabled !== analyticsEnabledOnLoad
+            || socialEnabled !== socialEnabledOnLoad;
+        function finishConsentChange() {
+            if (reloadIntegrations) {
+                setTimeout(function () {
+                    location.reload();
+                }, 0);
+            }
         }
+        if (preferences.includes('preferences') && !preferencesEnabledOnLoad) {
+            $.post('/api/persist-album-access.php').always(finishConsentChange);
+        } else {
+            finishConsentChange();
+        }
+        preferencesEnabledOnLoad = preferences.includes('preferences');
     });
 
     $('#edit-cookies').click(function (event) {

@@ -139,6 +139,49 @@ class FindAlbumTest extends TestCase {
         $this->assertStringContainsString('Max-Age=0', $searchedHeader);
     }
 
+    public function testExistingSessionAccessPersistsAfterAcceptingPreferences() {
+        $cookies = CookieJar::fromArray([], getenv('DB_HOST'));
+        $lookup = $this->http->request('GET', 'api/find-album.php', [
+            'query' => ['code' => 'search-for-me'],
+            'cookies' => $cookies
+        ]);
+        $this->assertEquals(200, $lookup->getStatusCode());
+        $this->assertNotContains('searched', array_column($cookies->toArray(), 'Name'));
+
+        $cookies->setCookie(new \GuzzleHttp\Cookie\SetCookie([
+            'Name' => 'CookiePreferences',
+            'Value' => '["preferences"]',
+            'Domain' => getenv('DB_HOST'),
+            'Path' => '/'
+        ]));
+        $response = $this->http->request('POST', 'api/persist-album-access.php', [
+            'cookies' => $cookies,
+            'headers' => ['Origin' => 'http://' . getenv('DB_HOST') . ':' . getenv('HTTP_PORT')]
+        ]);
+        $this->assertEquals(204, $response->getStatusCode());
+        $this->assertContains('searched', array_column($cookies->toArray(), 'Name'));
+        $persisted = $cookies->getCookieByName('searched');
+        $this->assertSame(hash('sha256', 'albumsearch-for-me'), json_decode(urldecode($persisted->getValue()), true)[999]);
+    }
+
+    public function testPersistSessionAccessRequiresConsentAndPost() {
+        $cookies = CookieJar::fromArray([], getenv('DB_HOST'));
+        $this->http->request('GET', 'api/find-album.php', [
+            'query' => ['code' => 'search-for-me'], 'cookies' => $cookies
+        ]);
+        $response = $this->http->request('POST', 'api/persist-album-access.php', [
+            'cookies' => $cookies,
+            'headers' => ['Origin' => 'http://' . getenv('DB_HOST') . ':' . getenv('HTTP_PORT')],
+            'http_errors' => false
+        ]);
+        $this->assertSame(403, $response->getStatusCode());
+        $this->assertNotContains('searched', array_column($cookies->toArray(), 'Name'));
+        $response = $this->http->request('GET', 'api/persist-album-access.php', [
+            'cookies' => $cookies
+        ]);
+        $this->assertSame(405, $response->getStatusCode());
+    }
+
     public function testAlbumCodeCantAdd() {
         $response = $this->http->request('GET', 'api/find-album.php', [
             'query' => [
