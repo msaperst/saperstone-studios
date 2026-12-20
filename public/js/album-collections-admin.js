@@ -142,7 +142,7 @@ function confirmDeleteCollection(data, editDialog) {
         draggable: true,
         title: 'Delete Collection?',
         message: 'Delete "' + escapeAlbumListHtml(data.name) + '"? ' +
-            count + ' child albums will remain as standalone albums. ' +
+            count + ' child albums and any other collection memberships will be preserved. ' +
             'All photos and individual album codes will be preserved, but inherited access ' +
             'will end; some albums may become difficult for clients to find.',
         buttons: [{
@@ -175,13 +175,9 @@ function confirmDeleteCollection(data, editDialog) {
 }
 
 function openAttachAlbumDialog(collection) {
-    if ($('#albums').length) {
-        showAttachableAlbums(collection, $('#albums').DataTable().rows().data().toArray());
-        return;
-    }
-    // The collection landing page has no DataTable; use its existing
-    // authorized album-list API to populate exactly the same picker.
-    $.get('/api/get-albums.php', function (result) {
+    // The My Albums table intentionally hides child rows. Fetch candidates
+    // independently so albums in OTHER collections remain selectable here.
+    $.get('/api/get-attachable-albums.php', {collection: collection.id}, function (result) {
         showAttachableAlbums(collection, result.data);
     }, 'json').fail((xhr) => {
         BootstrapDialog.alert(xhr.responseText || 'Unable to load available albums.');
@@ -211,9 +207,8 @@ function renderAttachableAlbumOptions(rows, query) {
 }
 
 function showAttachableAlbums(collection, albums) {
-    const rows = albums.filter(row =>
-        !row.isCollection && !row.parent &&
-        (collectionRole() === 'admin' || Number(row.owner) === Number(collectionActorId())));
+    // This API has already applied collection membership and ownership filters.
+    const rows = albums.filter(row => !row.isCollection);
     let attached = false;
     BootstrapDialog.show({
         draggable: true,
@@ -317,8 +312,8 @@ function confirmRemoveFromCollection(collection, child, onSuccess) {
         title: 'Remove Album from Collection?',
         message: 'Remove "' + escapeAlbumListHtml(child.name) + '" from "' +
             escapeAlbumListHtml(collection.name) + '"? The album and all of its photos, ' +
-            'favorites and individual code will remain available as a standalone album. ' +
-            'Any inherited access through this collection will end.',
+            'favorites and individual code will remain available. ' +
+            'Any inherited access through this collection will end unless another accessible collection still grants it.',
         buttons: [{
             label: 'Remove from Collection',
             cssClass: 'btn-warning',
@@ -326,7 +321,7 @@ function confirmRemoveFromCollection(collection, child, onSuccess) {
                 this.spin();
                 dialog.enableButtons(false);
                 $.post('/api/set-album-parent.php', {
-                    album: child.id, parent: ''
+                    album: child.id, collection: collection.id, parent: ''
                 }).done(() => {
                     dialog.close();
                     onSuccess();

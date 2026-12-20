@@ -14,7 +14,7 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
     protected function setUp(): void {
         parent::setUp();
         $this->sql = new Sql();
-        foreach ([98870, 98871] as $id) {
+        foreach ([98870, 98871, 98872] as $id) {
             $this->sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [$id]);
             $this->sql->executeStatement('DELETE FROM album_images WHERE album = ?', [$id]);
             $this->sql->executeStatement('DELETE FROM albums WHERE id = ?', [$id]);
@@ -24,13 +24,20 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
              VALUES (98870, 'Family Event', 'A special day', '', 1, 'EVENT98870', 1)"
         );
         $this->sql->executeStatement(
-            "INSERT INTO albums (id, name, description, location, owner, code, parent, collectionOrder)
-             VALUES (98871, 'Celebration', 'Reception', 'collection-test', 1, 'CHILD98871', 98870, 0)"
+            "INSERT INTO albums (id, name, description, location, owner, code)
+             VALUES (98871, 'Celebration', 'Reception', 'collection-test', 1, 'CHILD98871')"
+        );
+        $this->seedMembership();
+    }
+
+    private function seedMembership(): void {
+        $this->sql->executeStatement(
+            'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (98870, 98871, 0)'
         );
     }
 
     protected function tearDown(): void {
-        foreach ([98870, 98871] as $id) {
+        foreach ([98870, 98871, 98872] as $id) {
             $this->sql->executeStatement('DELETE FROM user_logs WHERE album = ?', [$id]);
             $this->sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [$id]);
             $this->sql->executeStatement('DELETE FROM album_images WHERE album = ?', [$id]);
@@ -157,6 +164,48 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         self::assertSame(401, $parentResponse->getStatusCode());
     }
 
+    public function testMultiCollectionBreadcrumbsOnlyRevealAuthorizedCollections(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO albums (id, name, description, location, owner, code, isCollection)
+             VALUES (98872, 'Private Gallery Group', '', '', 1, 'EVENT98872', 1)"
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (98872, 98871, 0)'
+        );
+        $this->grantCode(98870, 'EVENT98870');
+        $onlyFirst = $this->get('user/album.php?album=98871');
+        self::assertSame(200, $onlyFirst->getStatusCode());
+        self::assertSame(1, $this->elementCount(
+            $onlyFirst,
+            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
+        ));
+        self::assertSame(0, $this->elementCount(
+            $onlyFirst,
+            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98872']"
+        ));
+        self::assertStringNotContainsString('Private Gallery Group', (string)$onlyFirst->getBody());
+
+        $this->cookies->setCookie(new SetCookie([
+            'Name' => 'searched',
+            'Value' => json_encode([
+                98870 => hash('sha256', 'albumEVENT98870'),
+                98872 => hash('sha256', 'albumEVENT98872'),
+            ]),
+            'Domain' => getenv('APP_URL'),
+            'Path' => '/',
+        ]));
+        $both = $this->get('user/album.php?album=98871');
+        self::assertSame(200, $both->getStatusCode());
+        self::assertSame(1, $this->elementCount(
+            $both,
+            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
+        ));
+        self::assertSame(1, $this->elementCount(
+            $both,
+            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98872']"
+        ));
+    }
+
     public function testAlbumPageRedirectsCollectionIdsToTheirDistinctUrl(): void {
         $this->adminLogin();
         $response = $this->get('user/album.php?album=98870');
@@ -172,7 +221,7 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
     }
 
     public function testEmptyCollectionExplainsThatNoGalleriesExist(): void {
-        $this->sql->executeStatement('UPDATE albums SET parent = NULL, collectionOrder = NULL WHERE id = 98871');
+        $this->sql->executeStatement('DELETE FROM album_collection_memberships WHERE album_id = 98871');
         $this->adminLogin();
         $response = $this->get('user/collection.php?collection=98870');
         self::assertSame(200, $response->getStatusCode());

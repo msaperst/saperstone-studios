@@ -29,9 +29,12 @@ class AlbumCollectionApiTest extends TestCase {
                     (98863, 'Other collection', '', '', 5, 1, NULL)"
         );
         $this->sql->executeStatement(
-            "INSERT INTO albums (id, name, description, location, owner, code, parent, collectionOrder)
-             VALUES (98861, 'Bimah', '', 'api-bimah', 4, 'BIMAH98861', 98860, 0),
-                    (98862, 'Party', '', 'api-party', 4, NULL, 98860, 1)"
+            "INSERT INTO albums (id, name, description, location, owner, code)
+             VALUES (98861, 'Bimah', '', 'api-bimah', 4, 'BIMAH98861'),
+                    (98862, 'Party', '', 'api-party', 4, NULL)"
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (98860, 98861, 0), (98860, 98862, 1)'
         );
     }
 
@@ -190,12 +193,12 @@ class AlbumCollectionApiTest extends TestCase {
         );
         $response = $this->http->request('POST', 'api/set-album-parent.php', [
             'cookies' => $this->role('admin'),
-            'form_params' => ['album' => 98861, 'parent' => ''],
+            'form_params' => ['album' => 98861, 'parent' => '', 'collection' => 98860],
             'http_errors' => false
         ]);
         self::assertSame(200, $response->getStatusCode());
-        $album = $this->sql->getRow('SELECT parent, code FROM albums WHERE id = 98861');
-        self::assertNull($album['parent']);
+        $album = $this->sql->getRow('SELECT code FROM albums WHERE id = 98861');
+        self::assertSame(0, $this->sql->getRowCount('SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'));
         self::assertSame('BIMAH98861', $album['code']);
         self::assertSame(1, $this->sql->getRowCount(
             'SELECT 1 FROM album_images WHERE album = 98861'
@@ -205,33 +208,33 @@ class AlbumCollectionApiTest extends TestCase {
     public function testUploaderCannotDetachChildFromSharedCollection(): void {
         $response = $this->http->request('POST', 'api/set-album-parent.php', [
             'cookies' => $this->role('uploader'),
-            'form_params' => ['album' => 98861, 'parent' => ''],
+            'form_params' => ['album' => 98861, 'parent' => '', 'collection' => 98860],
             'http_errors' => false
         ]);
         self::assertSame(403, $response->getStatusCode());
-        self::assertSame(98860, (int)$this->sql->getRow(
-            'SELECT parent FROM albums WHERE id = 98861'
-        )['parent']);
+        self::assertSame(1, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98861'
+        ));
     }
 
     public function testUploaderCannotModifySharedCollectionMembership(): void {
         $response = $this->http->request('POST', 'api/set-album-parent.php', [
             'cookies' => $this->role('uploader'),
-            'form_params' => ['album' => 98861, 'parent' => ''],
+            'form_params' => ['album' => 98861, 'parent' => '', 'collection' => 98860],
             'http_errors' => false
         ]);
         self::assertSame(403, $response->getStatusCode());
-        self::assertSame(98860, (int)$this->sql->getRow('SELECT parent FROM albums WHERE id = 98861')['parent']);
+        self::assertSame(1, $this->sql->getRowCount('SELECT 1 FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98861'));
     }
 
     public function testUploaderCanOrganizeOwnedUnsharedCollection(): void {
         $this->sql->executeStatement('UPDATE albums SET code = NULL WHERE id = 98860');
         $response = $this->http->request('POST', 'api/set-album-parent.php', [
             'cookies' => $this->role('uploader'),
-            'form_params' => ['album' => 98861, 'parent' => '']
+            'form_params' => ['album' => 98861, 'parent' => '', 'collection' => 98860]
         ]);
         self::assertSame(200, $response->getStatusCode());
-        self::assertNull($this->sql->getRow('SELECT parent FROM albums WHERE id = 98861')['parent']);
+        self::assertSame(0, $this->sql->getRowCount('SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'));
     }
 
     public function testAdminCanMoveChildBetweenCollections(): void {
@@ -240,8 +243,104 @@ class AlbumCollectionApiTest extends TestCase {
             'form_params' => ['album' => 98861, 'parent' => 98863]
         ]);
         self::assertSame(200, $response->getStatusCode());
-        self::assertSame(98863, (int)$this->sql->getRow('SELECT parent FROM albums WHERE id = 98861')['parent']);
+        self::assertSame(2, $this->sql->getRowCount('SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'));
         self::assertSame('BIMAH98861', $this->sql->getRow('SELECT code FROM albums WHERE id = 98861')['code']);
+    }
+
+    public function testAddingAlbumToSecondCollectionPreservesFirstMembership(): void {
+        $response = $this->http->request('POST', 'api/set-album-parent.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'parent' => 98863]
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(2, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'
+        ));
+        $detach = $this->http->request('POST', 'api/set-album-parent.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'collection' => 98863, 'parent' => '']
+        ]);
+        self::assertSame(200, $detach->getStatusCode());
+        self::assertSame(1, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98861'
+        ));
+        self::assertSame(0, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE collection_id = 98863 AND album_id = 98861'
+        ));
+    }
+
+    public function testDetachWithoutCollectionIsRejectedWithoutRemovingAnything(): void {
+        $response = $this->http->request('POST', 'api/set-album-parent.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'parent' => ''],
+            'http_errors' => false
+        ]);
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame(1, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'
+        ));
+    }
+
+    public function testAttachableAlbumPickerIncludesOtherCollectionsButExcludesCurrent(): void {
+        $response = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98863', [
+            'cookies' => $this->role('admin')
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        $rows = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['data'];
+        self::assertContains(98861, array_map('intval', array_column($rows, 'id')));
+        self::assertContains(98862, array_map('intval', array_column($rows, 'id')));
+        self::assertArrayNotHasKey('code', $rows[0]);
+        self::assertArrayNotHasKey('location', $rows[0]);
+
+        $current = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98860', [
+            'cookies' => $this->role('admin')
+        ]);
+        $currentIds = array_map('intval', array_column(json_decode(
+            (string)$current->getBody(), true, 512, JSON_THROW_ON_ERROR
+        )['data'], 'id'));
+        self::assertNotContains(98861, $currentIds);
+
+        $uploaderDenied = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98860', [
+            'cookies' => $this->role('uploader'), 'http_errors' => false
+        ]);
+        self::assertSame(403, $uploaderDenied->getStatusCode());
+        $guestDenied = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98863', [
+            'http_errors' => false
+        ]);
+        self::assertSame(401, $guestDenied->getStatusCode());
+    }
+
+    public function testAttachablePickerRejectsIncorrectMethodsAndTargets(): void {
+        $wrongMethod = $this->http->request('POST', 'api/get-attachable-albums.php', [
+            'cookies' => $this->role('admin'), 'http_errors' => false
+        ]);
+        self::assertSame(405, $wrongMethod->getStatusCode());
+        self::assertSame('GET', $wrongMethod->getHeaderLine('Allow'));
+
+        foreach (['', '?collection=98861', '?collection=999999', '?collection='] as $suffix) {
+            $response = $this->http->request('GET', 'api/get-attachable-albums.php' . $suffix, [
+                'cookies' => $this->role('admin'), 'http_errors' => false
+            ]);
+            self::assertSame(400, $response->getStatusCode(), $suffix);
+        }
+        $client = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98863', [
+            'cookies' => $this->role('client'), 'http_errors' => false
+        ]);
+        self::assertSame(403, $client->getStatusCode());
+    }
+
+    public function testUploaderPickerIncludesOnlyOwnedAlbumsWhenCollectionIsUnshared(): void {
+        $this->sql->executeStatement('UPDATE albums SET code = NULL WHERE id = 98860');
+        $response = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98860', [
+            'cookies' => $this->role('uploader')
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        $rows = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['data'];
+        self::assertNotContains(98861, array_map('intval', array_column($rows, 'id')));
+        foreach ($rows as $row) {
+            self::assertSame(4, (int)$row['owner']);
+            self::assertArrayNotHasKey('code', $row);
+        }
     }
 
     public function testReorderMustContainAllAndOnlyTheChildren(): void {
@@ -258,13 +357,13 @@ class AlbumCollectionApiTest extends TestCase {
         self::assertSame(200, $valid->getStatusCode());
         self::assertSame([98862, 98861], array_map(
             'intval', array_column($this->sql->getRows(
-                'SELECT id FROM albums WHERE parent = 98860 ORDER BY collectionOrder'
+                'SELECT album_id AS id FROM album_collection_memberships WHERE collection_id = 98860 ORDER BY sortOrder'
             ), 'id')
         ));
     }
 
     public function testUnauthorizedReorderOfEmptyCollectionIsForbidden(): void {
-        $this->sql->executeStatement('UPDATE albums SET parent = NULL, collectionOrder = NULL WHERE parent = 98863');
+        $this->sql->executeStatement('DELETE FROM album_collection_memberships WHERE collection_id = 98863');
         $response = $this->http->request('POST', 'api/reorder-collection.php', [
             'cookies' => $this->role('client'),
             'form_params' => ['collection' => 98863, 'order' => '[]'],
@@ -430,7 +529,7 @@ class AlbumCollectionApiTest extends TestCase {
         self::assertSame(200, $response->getStatusCode());
         self::assertNull($this->sql->getRow('SELECT id FROM albums WHERE id = 98860'));
         self::assertSame(2, $this->sql->getRowCount('SELECT id FROM albums WHERE id IN (98861, 98862)'));
-        self::assertNull($this->sql->getRow('SELECT parent FROM albums WHERE id = 98861')['parent']);
+        self::assertSame(0, $this->sql->getRowCount('SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'));
     }
 
     public function testEveryCollectionMutationRejectsUnsupportedMethods(): void {
@@ -448,13 +547,13 @@ class AlbumCollectionApiTest extends TestCase {
     }
 
     public function testEveryCollectionMutationRejectsCrossOriginRequestsWithoutChanges(): void {
-        $before = $this->sql->getRow('SELECT name, code, parent FROM albums WHERE id = 98861');
+        $before = $this->sql->getRow('SELECT name, code FROM albums WHERE id = 98861');
         $requests = [
             'create-collection.php' => ['name' => 'CSRF collection'],
             'update-collection.php' => ['id' => 98860, 'name' => 'CSRF update'],
             'delete-collection.php' => ['id' => 98860],
             'reorder-collection.php' => ['collection' => 98860, 'order' => '[98862,98861]'],
-            'set-album-parent.php' => ['album' => 98861, 'parent' => ''],
+            'set-album-parent.php' => ['album' => 98861, 'parent' => '', 'collection' => 98860],
             'set-album-cover.php' => ['album' => 98861, 'image' => '']
         ];
         foreach ($requests as $endpoint => $form) {
@@ -467,7 +566,7 @@ class AlbumCollectionApiTest extends TestCase {
             self::assertSame(403, $response->getStatusCode(), $endpoint);
         }
         self::assertSame($before, $this->sql->getRow(
-            'SELECT name, code, parent FROM albums WHERE id = 98861'
+            'SELECT name, code FROM albums WHERE id = 98861'
         ));
         self::assertNotNull($this->sql->getRow('SELECT id FROM albums WHERE id = 98860'));
     }
@@ -482,7 +581,7 @@ class AlbumCollectionApiTest extends TestCase {
             self::assertSame(400, $response->getStatusCode(), $value);
         }
         self::assertSame([98861, 98862], array_map('intval', array_column(
-            $this->sql->getRows('SELECT id FROM albums WHERE parent = 98860 ORDER BY collectionOrder'), 'id'
+            $this->sql->getRows('SELECT album_id AS id FROM album_collection_memberships WHERE collection_id = 98860 ORDER BY sortOrder'), 'id'
         )));
     }
 
@@ -532,7 +631,7 @@ class AlbumCollectionApiTest extends TestCase {
             ['delete-collection.php', ['id' => 98860]],
             ['update-collection.php', ['id' => 98860, 'name' => 'Changed']],
             ['reorder-collection.php', ['collection' => 98860, 'order' => '[98862,98861]']],
-            ['set-album-parent.php', ['album' => 98861, 'parent' => '']],
+            ['set-album-parent.php', ['album' => 98861, 'parent' => '', 'collection' => 98860]],
             ['set-album-cover.php', ['album' => 98861, 'image' => '']]
         ] as [$endpoint, $params]) {
             $response = $this->http->request('POST', 'api/' . $endpoint, [
@@ -540,9 +639,9 @@ class AlbumCollectionApiTest extends TestCase {
             ]);
             self::assertSame(401, $response->getStatusCode(), $endpoint);
         }
-        self::assertSame(98860, (int)$this->sql->getRow(
-            'SELECT parent FROM albums WHERE id = 98861'
-        )['parent']);
+        self::assertSame(1, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98861'
+        ));
     }
 
     public function testCreateCollectionRejectsInvalidMetadata(): void {
@@ -597,9 +696,9 @@ class AlbumCollectionApiTest extends TestCase {
             ]);
             self::assertSame(400, $response->getStatusCode());
         }
-        self::assertSame(98860, (int)$this->sql->getRow(
-            'SELECT parent FROM albums WHERE id = 98861'
-        )['parent']);
+        self::assertSame(1, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98861'
+        ));
     }
 
     public function testSelectedCoverCanBeClearedWithoutDeletingAnyPhoto(): void {

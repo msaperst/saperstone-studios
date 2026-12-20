@@ -16,11 +16,13 @@ require_once dirname(__DIR__, 3) . '/src/autoloader.php';
 /** Focused real-browser contract for parent/child album navigation and admin. */
 class AlbumCollectionsFeatureContext implements Context {
     private const COLLECTION_ID = 98875;
+    private const SECOND_COLLECTION_ID = 98876;
 
     private $driver;
     private WebDriverWait $wait;
     private ?string $collectionName = null;
     private ?int $newCollectionId = null;
+    private bool $secondCollectionCreated = false;
 
     /** @BeforeScenario */
     public function setup(BeforeScenarioScope $scope): void {
@@ -29,11 +31,12 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait = new WebDriverWait($driver, 12);
         $this->collectionName = null;
         $this->newCollectionId = null;
+        $this->secondCollectionCreated = false;
     }
 
     /** @AfterScenario */
     public function cleanup(): void {
-        if ($this->collectionName === null && $this->newCollectionId === null) {
+        if ($this->collectionName === null && $this->newCollectionId === null && !$this->secondCollectionCreated) {
             return;
         }
         $sql = new Sql();
@@ -41,6 +44,9 @@ class AlbumCollectionsFeatureContext implements Context {
             if ($this->collectionName !== null) {
                 $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [self::COLLECTION_ID]);
                 $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::COLLECTION_ID]);
+            }
+            if ($this->secondCollectionCreated) {
+                $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::SECOND_COLLECTION_ID]);
             }
             if ($this->newCollectionId !== null) {
                 $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [$this->newCollectionId]);
@@ -77,18 +83,68 @@ class AlbumCollectionsFeatureContext implements Context {
         }
     }
 
+    /** @Given /^a second collection named "([^"]+)" exists$/ */
+    public function secondCollectionExists(string $name): void {
+        $sql = new Sql();
+        try {
+            $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::SECOND_COLLECTION_ID]);
+            $sql->executeStatement(
+                'INSERT INTO albums (id, name, description, location, owner, isCollection) VALUES (?, ?, ?, ?, ?, 1)',
+                [self::SECOND_COLLECTION_ID, $name, '', '', 1]
+            );
+            $this->secondCollectionCreated = true;
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    /** @When /^I attach album (\d+) to the second collection from the filtered picker$/ */
+    public function attachAlbumToSecondCollection(int $albumId): void {
+        $option = WebDriverBy::cssSelector('#collection-attach-album option[value="' . $albumId . '"]');
+        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated($option));
+        $this->driver->findElement($option)->click();
+        $this->lastDialogButton('Attach Album')->click();
+        $this->wait->until(function () use ($albumId) {
+            $sql = new Sql();
+            try {
+                return $sql->getRowCount(
+                    'SELECT 1 FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?',
+                    [self::SECOND_COLLECTION_ID, $albumId]
+                ) === 1;
+            } finally {
+                $sql->disconnect();
+            }
+        });
+        $this->lastDialogButton('Done')->click();
+    }
+
+    /** @Then /^album (\d+) remains a child of both collections$/ */
+    public function albumInBothCollections(int $albumId): void {
+        $sql = new Sql();
+        try {
+            $rows = $sql->getRows(
+                'SELECT collection_id FROM album_collection_memberships WHERE album_id = ? ORDER BY collection_id',
+                [$albumId]
+            );
+            Assert::assertSame([self::COLLECTION_ID, self::SECOND_COLLECTION_ID],
+                array_map('intval', array_column($rows, 'collection_id')));
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
     /** @Given /^album (\d+) belongs to that collection$/ */
     public function albumBelongsToCollection(int $id): void {
         Assert::assertNotNull($this->collectionName);
         $sql = new Sql();
         try {
             $next = $sql->getRow(
-                'SELECT COALESCE(MAX(collectionOrder), -1) + 1 AS n FROM albums WHERE parent = ?',
+                'SELECT COALESCE(MAX(sortOrder), -1) + 1 AS n FROM album_collection_memberships WHERE collection_id = ?',
                 [self::COLLECTION_ID]
             );
             $sql->executeStatement(
-                'UPDATE albums SET parent = ?, collectionOrder = ? WHERE id = ?',
-                [self::COLLECTION_ID, (int)$next['n'], $id]
+                'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (?, ?, ?)',
+                [self::COLLECTION_ID, $id, (int)$next['n']]
             );
         } finally {
             $sql->disconnect();
@@ -175,8 +231,8 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($moving) {
             $sql = new Sql();
             try {
-                $row = $sql->getRow('SELECT collectionOrder FROM albums WHERE id = ?', [$moving]);
-                return $row !== null && (int)$row['collectionOrder'] === 0;
+                $row = $sql->getRow('SELECT sortOrder FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?', [self::COLLECTION_ID, $moving]);
+                return $row !== null && (int)$row['sortOrder'] === 0;
             } finally {
                 $sql->disconnect();
             }
@@ -216,7 +272,7 @@ class AlbumCollectionsFeatureContext implements Context {
             )) >= 2;
         });
         Assert::assertStringContainsString(
-            'remain as standalone albums',
+            'any other collection memberships will be preserved',
             $this->lastDialog()->getText()
         );
         Assert::assertStringContainsString('inherited access', $this->lastDialog()->getText());
@@ -240,9 +296,9 @@ class AlbumCollectionsFeatureContext implements Context {
     public function albumPreserved(int $id): void {
         $sql = new Sql();
         try {
-            $album = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$id]);
-            Assert::assertNotNull($album);
-            Assert::assertNull($album['parent']);
+            $album = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$id]);
+            Assert::assertNull($album, 'Deleted collection must not retain this membership');
+            Assert::assertNotNull($sql->getRow('SELECT id FROM albums WHERE id = ?', [$id]));
         } finally {
             $sql->disconnect();
         }
@@ -453,8 +509,8 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($albumId) {
             $sql = new Sql();
             try {
-                $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
-                return $row !== null && (int)$row['parent'] === self::COLLECTION_ID;
+                $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
+                return $row !== null && (int)$row['collection_id'] === self::COLLECTION_ID;
             } finally {
                 $sql->disconnect();
             }
@@ -471,8 +527,8 @@ class AlbumCollectionsFeatureContext implements Context {
         ));
         $sql = new Sql();
         try {
-            $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
-            Assert::assertSame(self::COLLECTION_ID, (int)$row['parent']);
+            $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
+            Assert::assertSame(self::COLLECTION_ID, (int)$row['collection_id']);
         } finally {
             $sql->disconnect();
         }
@@ -503,7 +559,7 @@ class AlbumCollectionsFeatureContext implements Context {
     /** @Then /^the detach confirmation explains that inherited access will end$/ */
     public function detachConfirmationExplainsAccess(): void {
         $text = $this->lastDialog()->getText();
-        Assert::assertStringContainsString('remain available as a standalone album', $text);
+        Assert::assertStringContainsString('remain available', $text);
         Assert::assertStringContainsString('inherited access', $text);
         Assert::assertStringNotContainsString('Delete Album', $text);
     }
@@ -518,8 +574,8 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($albumId) {
             $sql = new Sql();
             try {
-                $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
-                return $row !== null && $row['parent'] === null;
+                $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
+                return $row === null;
             } finally {
                 $sql->disconnect();
             }
@@ -580,9 +636,9 @@ class AlbumCollectionsFeatureContext implements Context {
     public function galleryRemainsAttached(int $albumId): void {
         $sql = new Sql();
         try {
-            $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
+            $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
             Assert::assertNotNull($row);
-            Assert::assertSame(self::COLLECTION_ID, (int)$row['parent']);
+            Assert::assertSame(self::COLLECTION_ID, (int)$row['collection_id']);
         } finally {
             $sql->disconnect();
         }
@@ -637,10 +693,10 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($movingId, $precedingId) {
             $sql = new Sql();
             try {
-                $moving = $sql->getRow('SELECT collectionOrder FROM albums WHERE id = ?', [$movingId]);
-                $preceding = $sql->getRow('SELECT collectionOrder FROM albums WHERE id = ?', [$precedingId]);
+                $moving = $sql->getRow('SELECT sortOrder FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?', [self::COLLECTION_ID, $movingId]);
+                $preceding = $sql->getRow('SELECT sortOrder FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?', [self::COLLECTION_ID, $precedingId]);
                 return $moving !== null && $preceding !== null &&
-                    (int)$moving['collectionOrder'] < (int)$preceding['collectionOrder'];
+                    (int)$moving['sortOrder'] < (int)$preceding['sortOrder'];
             } finally {
                 $sql->disconnect();
             }

@@ -8,10 +8,12 @@ $api = new Api();
 $api->forceLoggedIn();
 try {
     $album = Album::withId($api->retrievePostInt('album', 'Album id'));
-    // A blank parent means detach to a standalone album.
-    $parentId = !isset($_POST['parent']) || $_POST['parent'] === ''
-        ? null : $api->retrievePostInt('parent', 'Parent collection');
-    $album->setParent($parentId);
+    if (isset($_POST['parent']) && $_POST['parent'] !== '') {
+        $album->setParent($api->retrievePostInt('parent', 'Parent collection'));
+    } else {
+        // Detaching without an explicit collection would remove unrelated memberships.
+        $album->removeFromCollection($api->retrievePostInt('collection', 'Collection id'));
+    }
 } catch (BadAlbumException $exception) {
     Api::setErrorResponseCode($exception);
     echo $exception->getMessage();

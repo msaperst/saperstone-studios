@@ -27,9 +27,16 @@ class AlbumCollectionListingTest extends TestCase {
                     (98853, 'Standalone', '', 'test-standalone', 1, NULL, 4, 0)"
         );
         $this->sql->executeStatement(
-            "INSERT INTO albums (id, name, description, location, owner, code, images, parent, collectionOrder)
-             VALUES (98851, 'Bimah', '', 'test-bimah', 1, 'CHILD98851', 7, 98850, 0),
-                    (98852, 'Party', '', 'test-party', 1, 'CHILD98852', 15, 98850, 1)"
+            "INSERT INTO albums (id, name, description, location, owner, code, images)
+             VALUES (98851, 'Bimah', '', 'test-bimah', 1, 'CHILD98851', 7),
+                    (98852, 'Party', '', 'test-party', 1, 'CHILD98852', 15)"
+        );
+        $this->insertMemberships();
+    }
+
+    protected function insertMemberships(): void {
+        $this->sql->executeStatement(
+            'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (98850, 98851, 0), (98850, 98852, 1)'
         );
     }
 

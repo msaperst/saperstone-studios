@@ -79,9 +79,10 @@ $imageCount = (int)$sql->getRow(
                 }
                 ?>
                 <?php
-                // Do not reveal a collection name or URL to child-code-only visitors.
-                if ($album->getParentId() !== null) {
-                    $parent = Album::withId($album->getParentId());
+                // An album may have multiple parents; reveal only those the
+                // current visitor can actually access.
+                foreach ($album->getParentIds() as $collectionId) {
+                    $parent = Album::withId($collectionId);
                     if ($parent->canUserAccess()) {
                         echo '<li><a href="collection.php?collection=' . (int)$parent->getId() . '">' .
                             Strings::escapeHtmlAttribute($parent->getName()) . '</a></li>';

@@ -1,13 +1,13 @@
-# Parent and child albums — #122
+# Album collections — #122 and #304
 
-Status: requirements approved; implementation in progress on \`feature/122-parent-child-albums\`.
+Status: #122 established collections. #304 adds many-to-many membership and independently ordered child lists.
 
 ## Client-facing contract
 
 - A collection is a logical parent, never a photo album. One level only.
 - Parent page uses the current header, page title, breadcrumbs, Bootstrap grid, footer and protected cover cards.
 - Child pages keep the current album header, viewer, favorites and download controls. Extend the existing breadcrumb with a real link to the parent **only if the viewer may access it**. Separate URLs preserve browser Back.
-- Parent code unlocks the collection and all children for **viewing**, not downloads or sharing. A child code unlocks only its child. Codes are unique over both types.
+- Any authorized collection code unlocks its children for **viewing**, not downloads or sharing. A child may belong to several collections; other collections are not revealed without independent permission. A child code unlocks only its child. Codes are unique over both types.
 - Client My Albums lists an authorized collection once rather than duplicating all its children. A child accessible independently appears on its own if the parent is inaccessible. No sibling/parent information leaks via direct URLs or APIs.
 - Newly uploaded photos are immediately visible to already authorized clients.
 
@@ -22,8 +22,8 @@ Status: requirements approved; implementation in progress on \`feature/122-paren
 - Admins can open the existing album editor directly from each collection card or an expanded child row. Individual album changes update visible collection card names in place; only server-authorized users see those edit controls.
 - Expanded management rows use compact, aligned columns for description, date, photo count, thumbnail status, last access and individual code. Sensitive code and last-access metadata remain administrator-only; uploader management responses omit them, and clients receive no management fields. Drag-and-drop and keyboard move controls remain available to authorized managers.
 
-- Deleting a parent **only** deletes its grouping. All children, photos, favorites, individual codes and permissions survive as standalone albums. Show explicit confirmation of lost inherited access, never offer a cascading delete.
-- Moving a child preserves its ID, images, favorites, owner, code, direct URL and individual permissions. Inherited viewing access is recalculated.
+- Deleting a collection **only** deletes that grouping. All child albums, photos, favorites, individual codes, and memberships in other collections survive. Albums with no remaining memberships become standalone. Show explicit confirmation of lost inherited access, never offer a cascading delete.
+- Attaching to an additional collection preserves all current memberships plus the album's ID, images, favorites, owner, code, direct URL and individual permissions. Detaching one specific membership preserves the others. Inherited viewing access is recalculated.
 - Every individual album has its own automatic cover (first photo), optionally selected from images already in that album. Collection pages show each child album's cover; there is no redundant collection-level cover picker. No separate cover upload in #122.
 - Expanded management rows retain per-child thumbnail generation status (Ready, Missing, N/A), using the same state calculation as standalone album rows.
 - Covers must be served with server-side viewing authorization and protected, bounded derivatives only. Missing or incomplete thumbnails show an actionable unavailable state instead of a blank selectable choice. The verified 1600px derivative is a fallback only for completed migrations with preserved originals in full/. Do not reuse the public image-crop endpoint as a protected image endpoint.
@@ -45,3 +45,33 @@ Test implementation must precede each production slice; do not claim the feature
 ## Deferred follow-up
 
 - Collection-wide favorites and Download All need separate UX/API design: aggregate across child albums without granting or implying new permissions, verify authorization on every image, and preserve each child's current download/share restrictions. Not part of #122.
+
+## Multiple collection memberships — #304
+
+- `album_collection_memberships(collection_id, album_id, sortOrder)` is the
+  authoritative source of grouping and independent ordering. The composite
+  primary key prevents duplicate membership, and foreign keys delete only
+  membership rows when an album/collection is removed.
+- `bin/sql/056_album_collection_memberships.sql` copies legacy `albums.parent`
+  records into the join table, preserves their positions, and clears **only
+  successfully migrated** old links. Running the setup again must not resurrect
+  a detached album. Deprecated columns are retained for compatibility with
+  earlier schema scripts, but are never read or written for current membership.
+- The existing set-album-parent endpoint attaches when `parent` is provided.
+  Detaching requires a distinct `collection` ID plus blank `parent`, so no
+  request can accidentally remove unrelated memberships.
+- The collection editor's filterable picker calls
+  `GET /api/get-attachable-albums.php?collection=ID`. It returns authorized
+  non-collection albums not already members of the **selected** collection,
+  including albums already in other collections. Its 100-result initial
+  display and persistent filter remain intact.
+- Only administrators may modify shared collection memberships. Uploaders may
+  manage their own unshared collections and albums, not other owners' albums.
+  A parent code only grants child viewing; download/share authorization remains
+  per album/image.
+- Album breadcrumbs show links only for collections the current viewer can
+  access, without disclosing the names or IDs of inaccessible collections.
+- Regression coverage spans migration-backed database setup, PHP membership/
+  access/order tests, API mutations and listing, Page/HTTP breadcrumb isolation,
+  JS filtering/AJAX flows and a browser scenario that adds an existing child to
+  another collection.

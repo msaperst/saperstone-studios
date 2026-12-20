@@ -17,8 +17,6 @@ class Album {
     private $images = array();
     private $thumbsCreated;
     private bool $isCollection = false;
-    private ?int $parentId = null;
-    private ?int $collectionOrder = null;
     private ?int $coverImage = null;
     private $users = array();
 
@@ -82,8 +80,25 @@ class Album {
         return $this->isCollection;
     }
 
+    /** @return int[] Collection IDs in deterministic order. */
+    public function getParentIds(): array {
+        if ($this->isCollection) {
+            return [];
+        }
+        $sql = new Sql();
+        try {
+            return array_map('intval', array_column($sql->getRows(
+                'SELECT collection_id FROM album_collection_memberships WHERE album_id = ? ORDER BY collection_id',
+                [$this->id]
+            ), 'collection_id'));
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    /** Legacy single-parent accessor for callers not yet using multiple memberships. */
     public function getParentId(): ?int {
-        return $this->parentId;
+        return $this->getParentIds()[0] ?? null;
     }
 
     /**
@@ -98,7 +113,7 @@ class Album {
         $sql = new Sql();
         try {
             $rows = $sql->getRows(
-                'SELECT id FROM albums WHERE parent = ? ORDER BY collectionOrder, id',
+                'SELECT album_id AS id FROM album_collection_memberships WHERE collection_id = ? ORDER BY sortOrder, album_id',
                 [$this->id]
             );
         } finally {
@@ -194,7 +209,12 @@ class Album {
         }
         // Inherit viewing permission only. Download and sharing grants are
         // always resolved against the particular child album.
-        return $this->parentId !== null && self::withId($this->parentId)->canUserAccess();
+        foreach ($this->getParentIds() as $parentId) {
+            if (self::withId($parentId)->canUserAccess()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -305,7 +325,8 @@ class Album {
             return $sql->getRow(
                 'SELECT ai.id, ai.album, ai.location, a.location AS albumLocation
                  FROM album_images ai JOIN albums a ON a.id = ai.album
-                 WHERE ai.id = ? AND a.parent = ?' . $ownerFilter,
+                 JOIN album_collection_memberships m ON m.album_id = a.id
+                 WHERE ai.id = ? AND m.collection_id = ?' . $ownerFilter,
                 $params
             );
         }
@@ -323,8 +344,9 @@ class Album {
                 'SELECT ai.id, ai.album, ai.location, child.location AS albumLocation
                  FROM album_images ai
                  JOIN albums child ON child.id = ai.album
-                 WHERE child.parent = ?
-                 ORDER BY child.collectionOrder, child.id,
+                 JOIN album_collection_memberships m ON m.album_id = child.id
+                 WHERE m.collection_id = ?
+                 ORDER BY m.sortOrder, child.id,
                           (ai.id = child.coverImage) DESC, ai.sequence, ai.id LIMIT 1',
                 [$this->id]
             );
@@ -458,59 +480,69 @@ class Album {
     }
 
     /**
-     * Move an existing photo album without changing its owner, images, code
-     * or image permissions. Uploaders may only touch their own unshared
-     * collections; administrators may move between shared collections.
+     * Attach an album to one more collection without affecting its other
+     * memberships or individual image/download permissions.
      */
-    public function setParent(?int $parentId): void {
+    public function setParent(int $parentId): void {
         if ($this->isCollection) {
             throw new BadAlbumException('A collection cannot belong to another collection');
         }
-        $target = $parentId === null ? null : self::withId($parentId);
-        if ($target !== null && !$target->isCollection()) {
+        $collection = self::withId($parentId);
+        if (!$collection->isCollection()) {
             throw new BadAlbumException('Parent must be a collection');
         }
-        $source = $this->parentId === null ? null : self::withId($this->parentId);
-        $user = User::fromSystem();
-        $sourceShared = $source !== null && $source->isShared();
-        $targetShared = $target !== null && $target->isShared();
-        $collectionOwner = (int)($target ?? $source)?->getOwner();
-        $canChange = AlbumCollectionPolicy::canChangeMembership(
-            $user->isAdmin(),
-            $user->isUploader(),
-            (int)$user->getId(),
-            $collectionOwner,
-            (int)$this->owner,
-            $sourceShared,
-            $targetShared
-        );
-        if ($source !== null && !$user->isAdmin() && (int)$source->getOwner() !== (int)$user->getId()) {
-            $canChange = false;
-        }
-        if (!$canChange) {
-            throw new AlbumException('User not authorized to organize this album');
-        }
-        if ($parentId === $this->parentId) {
-            return;
-        }
+        $this->requireMembershipPermission($collection);
+
         $sql = new Sql();
         try {
-            $position = null;
-            if ($parentId !== null) {
-                $row = $sql->getRow(
-                    'SELECT COALESCE(MAX(collectionOrder), -1) + 1 AS nextPosition FROM albums WHERE parent = ?',
-                    [$parentId]
-                );
-                $position = (int)$row['nextPosition'];
+            if ($sql->getRowCount(
+                'SELECT 1 FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?',
+                [$parentId, $this->id]
+            ) > 0) {
+                return;
             }
-            $sql->executeStatement(
-                'UPDATE albums SET parent = ?, collectionOrder = ? WHERE id = ?',
-                [$parentId, $position, $this->id]
+            $next = $sql->getRow(
+                'SELECT COALESCE(MAX(sortOrder), -1) + 1 AS position FROM album_collection_memberships WHERE collection_id = ?',
+                [$parentId]
             );
-            $this->parentId = $parentId;
-            $this->collectionOrder = $position;
+            $sql->executeStatement(
+                'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE sortOrder = sortOrder',
+                [$parentId, $this->id, (int)$next['position']]
+            );
         } finally {
             $sql->disconnect();
+        }
+    }
+
+    /** Detach from one specific collection; never implicitly detach from others. */
+    public function removeFromCollection(int $collectionId): void {
+        if ($this->isCollection) {
+            throw new BadAlbumException('A collection cannot belong to another collection');
+        }
+        $collection = self::withId($collectionId);
+        if (!$collection->isCollection()) {
+            throw new BadAlbumException('Parent must be a collection');
+        }
+        $this->requireMembershipPermission($collection);
+        $sql = new Sql();
+        try {
+            $sql->executeStatement(
+                'DELETE FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?',
+                [$collectionId, $this->id]
+            );
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    private function requireMembershipPermission(Album $collection): void {
+        $user = User::fromSystem();
+        if (!AlbumCollectionPolicy::canChangeMembership(
+            $user->isAdmin(), $user->isUploader(), (int)$user->getId(),
+            (int)$collection->getOwner(), (int)$this->owner,
+            $collection->isShared(), $collection->isShared()
+        )) {
+            throw new AlbumException('User not authorized to organize this album');
         }
     }
 
@@ -560,8 +592,8 @@ class Album {
         $sql = new Sql();
         try {
             $sql->executeStatement(
-                'UPDATE albums SET collectionOrder = CASE id ' . implode(' ', $cases)
-                . ' END WHERE parent = ?',
+                'UPDATE album_collection_memberships SET sortOrder = CASE album_id ' . implode(' ', $cases)
+                . ' END WHERE collection_id = ?',
                 $values
             );
         } finally {
@@ -624,8 +656,6 @@ class Album {
         $album->images = $album->raw['images'];
         $album->thumbsCreated = $album->raw['thumbsCreated'];
         $album->isCollection = (bool)$album->raw['isCollection'];
-        $album->parentId = $album->raw['parent'] === null ? null : (int)$album->raw['parent'];
-        $album->collectionOrder = $album->raw['collectionOrder'] === null ? null : (int)$album->raw['collectionOrder'];
         $album->coverImage = $album->raw['coverImage'] === null ? null : (int)$album->raw['coverImage'];
         $album->users = array_column($sql->getRows("SELECT user FROM albums_for_users WHERE album = ?", [$album->id]), 'user');
         $sql->disconnect();
@@ -701,9 +731,12 @@ class Album {
         if (!$this->canUserGetData()) {
             throw new AlbumException("User not authorized to delete album");
         }
-        if (!$this->isCollection && $this->parentId !== null && !User::fromSystem()->isAdmin()
-            && self::withId($this->parentId)->isShared()) {
-            throw new AlbumException('Only administrators may delete albums from shared collections');
+        if (!$this->isCollection && !User::fromSystem()->isAdmin()) {
+            foreach ($this->getParentIds() as $collectionId) {
+                if (self::withId($collectionId)->isShared()) {
+                    throw new AlbumException('Only administrators may delete albums from shared collections');
+                }
+            }
         }
         if ($this->isCollection) {
             $user = User::fromSystem();
@@ -715,8 +748,7 @@ class Album {
             }
             $sql = new Sql();
             try {
-                // fk_album_collection_parent uses ON DELETE SET NULL. Deleting
-                // the collection cannot delete its child albums or photos.
+                // Membership foreign keys cascade, but albums and their photos remain untouched.
                 $sql->executeStatement('DELETE FROM albums WHERE id = ?', [$this->id]);
                 $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [$this->id]);
             } finally {

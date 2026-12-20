@@ -10,12 +10,17 @@ $response = array();
 // Collection rows add isCollection only when necessary for the UI. Children
 // are loaded through get-collection.php instead of duplicated in this list.
 $imageCount = "CASE WHEN a.isCollection = 1
-    THEN (SELECT COALESCE(SUM(ch.images), 0) FROM albums ch WHERE ch.parent = a.id)
+    THEN (SELECT COALESCE(SUM(ch.images), 0)
+          FROM album_collection_memberships m JOIN albums ch ON ch.id = m.album_id
+          WHERE m.collection_id = a.id)
     ELSE a.images END";
 if ($systemUser->isAdmin()) {
     $query = "SELECT a.id, a.name, a.description, a.date, $imageCount AS images,
                      a.thumbsCreated, a.lastAccessed, a.code, a.isCollection
-              FROM albums a WHERE a.parent IS NULL";
+              FROM albums a
+              WHERE a.isCollection = 1 OR NOT EXISTS (
+                  SELECT 1 FROM album_collection_memberships m WHERE m.album_id = a.id
+              )";
     $params = [];
 } elseif ($systemUser->isUploader()) {
     $query = "SELECT a.id, a.name, a.description, a.date, $imageCount AS images,
@@ -23,10 +28,11 @@ if ($systemUser->isAdmin()) {
               FROM albums a
               LEFT JOIN albums_for_users au ON au.album = a.id
               WHERE (au.user = ? OR a.owner = ?)
-                AND (a.parent IS NULL OR NOT EXISTS (
-                    SELECT 1 FROM albums p
-                    LEFT JOIN albums_for_users pa ON pa.album = p.id AND pa.user = ?
-                    WHERE p.id = a.parent AND (p.owner = ? OR pa.user IS NOT NULL)
+                AND (a.isCollection = 1 OR NOT EXISTS (
+                    SELECT 1 FROM album_collection_memberships m
+                    JOIN albums c ON c.id = m.collection_id
+                    LEFT JOIN albums_for_users ca ON ca.album = c.id AND ca.user = ?
+                    WHERE m.album_id = a.id AND (c.owner = ? OR ca.user IS NOT NULL)
                 ))
               GROUP BY a.id";
     $params = [$systemUser->getId(), $systemUser->getId(),
@@ -35,11 +41,12 @@ if ($systemUser->isAdmin()) {
     $query = "SELECT a.id, a.name, a.description, a.date, $imageCount AS images,
                      a.isCollection
               FROM albums_for_users au
-              LEFT JOIN albums a ON au.album = a.id
+              JOIN albums a ON a.id = au.album
               WHERE au.user = ?
-                AND (a.parent IS NULL OR NOT EXISTS (
-                    SELECT 1 FROM albums_for_users pa
-                    WHERE pa.user = ? AND pa.album = a.parent
+                AND (a.isCollection = 1 OR NOT EXISTS (
+                    SELECT 1 FROM album_collection_memberships m
+                    JOIN albums_for_users ca ON ca.album = m.collection_id AND ca.user = ?
+                    WHERE m.album_id = a.id
                 ))
               GROUP BY a.id";
     $params = [$systemUser->getId(), $systemUser->getId()];
