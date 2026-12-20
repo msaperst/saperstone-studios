@@ -16,11 +16,13 @@ require_once dirname(__DIR__, 3) . '/src/autoloader.php';
 /** Focused real-browser contract for parent/child album navigation and admin. */
 class AlbumCollectionsFeatureContext implements Context {
     private const COLLECTION_ID = 98875;
+    private const SECOND_COLLECTION_ID = 98876;
 
     private $driver;
     private WebDriverWait $wait;
     private ?string $collectionName = null;
     private ?int $newCollectionId = null;
+    private bool $secondCollectionCreated = false;
 
     /** @BeforeScenario */
     public function setup(BeforeScenarioScope $scope): void {
@@ -29,11 +31,12 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait = new WebDriverWait($driver, 12);
         $this->collectionName = null;
         $this->newCollectionId = null;
+        $this->secondCollectionCreated = false;
     }
 
     /** @AfterScenario */
     public function cleanup(): void {
-        if ($this->collectionName === null && $this->newCollectionId === null) {
+        if ($this->collectionName === null && $this->newCollectionId === null && !$this->secondCollectionCreated) {
             return;
         }
         $sql = new Sql();
@@ -41,6 +44,9 @@ class AlbumCollectionsFeatureContext implements Context {
             if ($this->collectionName !== null) {
                 $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [self::COLLECTION_ID]);
                 $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::COLLECTION_ID]);
+            }
+            if ($this->secondCollectionCreated) {
+                $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::SECOND_COLLECTION_ID]);
             }
             if ($this->newCollectionId !== null) {
                 $sql->executeStatement('DELETE FROM albums_for_users WHERE album = ?', [$this->newCollectionId]);
@@ -72,6 +78,56 @@ class AlbumCollectionsFeatureContext implements Context {
                 [self::COLLECTION_ID, $name, 'Sample collection', '', 1, $code]
             );
             $this->collectionName = $name;
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    /** @Given /^a second collection named "([^"]+)" exists$/ */
+    public function secondCollectionExists(string $name): void {
+        $sql = new Sql();
+        try {
+            $sql->executeStatement('DELETE FROM albums WHERE id = ?', [self::SECOND_COLLECTION_ID]);
+            $sql->executeStatement(
+                'INSERT INTO albums (id, name, description, location, owner, isCollection) VALUES (?, ?, ?, ?, ?, 1)',
+                [self::SECOND_COLLECTION_ID, $name, '', '', 1]
+            );
+            $this->secondCollectionCreated = true;
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    /** @When /^I attach album (\d+) to the second collection from the filtered picker$/ */
+    public function attachAlbumToSecondCollection(int $albumId): void {
+        $option = WebDriverBy::cssSelector('#collection-attach-album option[value="' . $albumId . '"]');
+        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated($option));
+        $this->driver->findElement($option)->click();
+        $this->lastDialogButton('Attach Album')->click();
+        $this->wait->until(function () use ($albumId) {
+            $sql = new Sql();
+            try {
+                return $sql->getRowCount(
+                    'SELECT 1 FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?',
+                    [self::SECOND_COLLECTION_ID, $albumId]
+                ) === 1;
+            } finally {
+                $sql->disconnect();
+            }
+        });
+        $this->lastDialogButton('Done')->click();
+    }
+
+    /** @Then /^album (\d+) remains a child of both collections$/ */
+    public function albumInBothCollections(int $albumId): void {
+        $sql = new Sql();
+        try {
+            $rows = $sql->getRows(
+                'SELECT collection_id FROM album_collection_memberships WHERE album_id = ? ORDER BY collection_id',
+                [$albumId]
+            );
+            Assert::assertSame([self::COLLECTION_ID, self::SECOND_COLLECTION_ID],
+                array_map('intval', array_column($rows, 'collection_id')));
         } finally {
             $sql->disconnect();
         }
