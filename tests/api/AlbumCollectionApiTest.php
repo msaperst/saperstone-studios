@@ -247,6 +247,69 @@ class AlbumCollectionApiTest extends TestCase {
         self::assertSame('BIMAH98861', $this->sql->getRow('SELECT code FROM albums WHERE id = 98861')['code']);
     }
 
+    public function testAddingAlbumToSecondCollectionPreservesFirstMembership(): void {
+        $response = $this->http->request('POST', 'api/set-album-parent.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'parent' => 98863]
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(2, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'
+        ));
+        $detach = $this->http->request('POST', 'api/set-album-parent.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'collection' => 98863, 'parent' => '']
+        ]);
+        self::assertSame(200, $detach->getStatusCode());
+        self::assertSame(1, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98861'
+        ));
+        self::assertSame(0, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE collection_id = 98863 AND album_id = 98861'
+        ));
+    }
+
+    public function testDetachWithoutCollectionIsRejectedWithoutRemovingAnything(): void {
+        $response = $this->http->request('POST', 'api/set-album-parent.php', [
+            'cookies' => $this->role('admin'),
+            'form_params' => ['album' => 98861, 'parent' => ''],
+            'http_errors' => false
+        ]);
+        self::assertSame(400, $response->getStatusCode());
+        self::assertSame(1, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE album_id = 98861'
+        ));
+    }
+
+    public function testAttachableAlbumPickerIncludesOtherCollectionsButExcludesCurrent(): void {
+        $response = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98863', [
+            'cookies' => $this->role('admin')
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        $rows = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['data'];
+        self::assertContains(98861, array_map('intval', array_column($rows, 'id')));
+        self::assertContains(98862, array_map('intval', array_column($rows, 'id')));
+        self::assertArrayNotHasKey('code', $rows[0]);
+        self::assertArrayNotHasKey('location', $rows[0]);
+
+        $current = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98860', [
+            'cookies' => $this->role('admin')
+        ]);
+        $currentIds = array_map('intval', array_column(json_decode(
+            (string)$current->getBody(), true, 512, JSON_THROW_ON_ERROR
+        )['data'], 'id'));
+        self::assertNotContains(98861, $currentIds);
+
+        $uploaderDenied = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98860', [
+            'cookies' => $this->role('uploader'), 'http_errors' => false
+        ]);
+        self::assertSame(403, $uploaderDenied->getStatusCode());
+        $guestDenied = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98863', [
+            'http_errors' => false
+        ]);
+        self::assertSame(403, $guestDenied->getStatusCode());
+    }
+
     public function testReorderMustContainAllAndOnlyTheChildren(): void {
         $invalid = $this->http->request('POST', 'api/reorder-collection.php', [
             'cookies' => $this->role('admin'),
