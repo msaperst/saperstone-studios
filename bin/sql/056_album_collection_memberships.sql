@@ -18,4 +18,7 @@ WHERE a.parent IS NOT NULL AND a.isCollection = 0;
 
 -- Deprecated columns remain for compatibility with the existing baseline schema,
 -- but must be empty so a later container restart cannot resurrect removed memberships.
-UPDATE albums SET parent = NULL, collectionOrder = NULL WHERE parent IS NOT NULL;
+UPDATE albums a
+JOIN album_collection_memberships m ON m.collection_id = a.parent AND m.album_id = a.id
+SET a.parent = NULL, a.collectionOrder = NULL
+WHERE a.parent IS NOT NULL;
