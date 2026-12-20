@@ -506,7 +506,7 @@ class Album {
                 [$parentId]
             );
             $sql->executeStatement(
-                'INSERT IGNORE INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (?, ?, ?)',
+                'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE sortOrder = sortOrder',
                 [$parentId, $this->id, (int)$next['position']]
             );
         } finally {
