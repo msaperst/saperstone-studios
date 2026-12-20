@@ -171,7 +171,7 @@ test('album attachment list API failure is shown without opening an empty picker
     const {context, environment} = createAlbumContext(scriptPath, {
         lengths: {'#albums': 0}
     });
-    environment.queueGet('/api/get-albums.php', {
+    environment.queueGet('/api/get-attachable-albums.php', {
         type: 'failure', xhr: {responseText: 'Could not load albums'}
     });
     context.openAttachAlbumDialog({id: 27});
@@ -179,9 +179,9 @@ test('album attachment list API failure is shown without opening an empty picker
     assert.equal(environment.dialogs.length, 0);
 });
 
-test('attaching an existing album on the collection page reuses authorized album listing API', () => {
+test('attaching an existing album uses cross-collection candidate API', () => {
     const {context, environment} = createAlbumContext(scriptPath, {lengths: {'#albums': 0}});
-    environment.queueGet('/api/get-albums.php', {
+    environment.queueGet('/api/get-attachable-albums.php', {
         type: 'success',
         data: {data: [
             {id: 30, name: 'Standalone album'},
@@ -189,7 +189,7 @@ test('attaching an existing album on the collection page reuses authorized album
         ]}
     });
     context.openAttachAlbumDialog({id: 27, name: 'Family Event'});
-    assert.equal(environment.calls.get.at(-1).url, '/api/get-albums.php');
+    assert.equal(environment.calls.get.at(-1).url, '/api/get-attachable-albums.php');
     assert.equal(environment.dialogs.at(-1).title, 'Attach Existing Album');
 });
 
@@ -232,7 +232,7 @@ test('collection removal confirmation explains lost inherited access and preserv
     const dialog = environment.dialogs.at(-1);
     assert.equal(dialog.title, 'Remove Album from Collection?');
     assert.match(dialog.message, /Bimah/);
-    assert.match(dialog.message, /remain available as a standalone album/);
+    assert.match(dialog.message, /album and all of its photos/);
     assert.match(dialog.message, /inherited access/);
     assert.deepEqual(Array.from(dialog.buttons, b => b.label), ['Remove from Collection', 'Cancel']);
 });
@@ -250,7 +250,7 @@ test('confirmed collection removal reuses the membership API and reloads childre
     environment.dialogs.at(-1).buttons[0].action.call(button, dialog);
     assert.deepEqual(JSON.parse(JSON.stringify(environment.calls.post.at(-1))), {
         url: '/api/set-album-parent.php',
-        data: {album: 41, parent: ''}
+        data: {album: 41, collection: 27, parent: ''}
     });
     assert.equal(refreshes, 1);
 });
@@ -570,14 +570,13 @@ test('failed member reorder restores old order and reports the error', () => {
     assert.ok(list.appended[0].selector.includes('41'));
 });
 
-test('collection attachment picker filters out collections and already attached albums', () => {
+test('collection picker displays all albums returned by the authorized candidate API', () => {
     const {context, environment} = createAlbumContext(scriptPath);
     context.collectionRole = () => 'uploader';
     context.collectionActorId = () => 4;
     context.showAttachableAlbums({id: 27}, [
         {id: 41, name: 'Owned', owner: 4},
-        {id: 42, name: 'Someone else', owner: 5},
-        {id: 43, name: 'Already attached', owner: 4, parent: 27},
+        {id: 42, name: 'Also in a different collection', owner: 4},
         {id: 44, name: 'Collection', owner: 4, isCollection: true}
     ]);
     const config = environment.dialogs.at(-1);
@@ -586,16 +585,20 @@ test('collection attachment picker filters out collections and already attached 
     const select = content.appended.find(node => node.tagName === 'select');
     assert.ok(select);
     config.onshown();
-    assert.deepEqual(environment.element('#collection-attach-album').appended.map(option => option.val()), ['', '41']);
+    assert.deepEqual(environment.element('#collection-attach-album').appended.map(option => option.val()), ['', '41', '42']);
 });
 
-test('collection loading uses existing table rows for attachment on the albums page', () => {
+test('collection attachment uses candidate API even when My Albums has a DataTable', () => {
     const {context, environment} = createAlbumContext(scriptPath);
-    environment.dataTable.instance.rows = () => ({
-        data: () => ({toArray: () => [{id: 41, name: 'Owned'}]})
+    environment.queueGet('/api/get-attachable-albums.php', {
+        type: 'success', data: {data: [
+            {id: 41, name: 'Already in another collection', owner: 4}
+        ]}
     });
     context.openAttachAlbumDialog({id: 27});
-    assert.equal(environment.calls.get.length, 0);
+    assert.deepEqual(JSON.parse(JSON.stringify(environment.calls.get.at(-1))), {
+        url: '/api/get-attachable-albums.php', data: {collection: 27}
+    });
     assert.equal(environment.dialogs.at(-1).title, 'Attach Existing Album');
 });
 
