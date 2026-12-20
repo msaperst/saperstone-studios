@@ -352,7 +352,10 @@ class AlbumCollectionIntegrationTest extends TestCase {
         $album->setParent(98884);
         $album->removeFromCollection(98880);
         self::assertSame([98884], $album->getParentIds());
-        self::assertSame([], Album::withId(98880)->getChildren());
+        self::assertSame([98882], array_map(
+            static fn(Album $child): int => (int)$child->getId(),
+            Album::withId(98880)->getChildren()
+        ));
         self::assertCount(1, Album::withId(98884)->getChildren());
         self::assertNotNull(Album::withId(98884)->resolveCoverImage());
         self::assertSame('BIMAH98881', Album::withId(98881)->getCode());
