@@ -313,7 +313,7 @@ function confirmRemoveFromCollection(collection, child, onSuccess) {
         message: 'Remove "' + escapeAlbumListHtml(child.name) + '" from "' +
             escapeAlbumListHtml(collection.name) + '"? The album and all of its photos, ' +
             'favorites and individual code will remain available. ' +
-            'Inherited access through this collection will end unless another accessible collection still grants it.',
+            'Any inherited access through this collection will end unless another accessible collection still grants it.',
         buttons: [{
             label: 'Remove from Collection',
             cssClass: 'btn-warning',
