@@ -71,6 +71,19 @@ class SqlRuntimeSecurityTests(unittest.TestCase):
             with self.subTest(advisory=advisory):
                 self.assertNotIn(f"{advisory}-stdlib", reasons)
 
+    def test_december_openssl_fips_exception_matches_reviewed_standard_stream(self):
+        entries = json.loads(ALLOWLIST.read_text(encoding="utf-8"))["entries"]
+        reasons = {entry["rule_id"]: entry["reason"] for entry in entries}
+        for package in ("openssl", "openssl-libs"):
+            with self.subTest(package=package):
+                reason = reasons[f"ELSA-2026-500743-{package}"]
+                self.assertIn("10", reason)
+                self.assertIn("_fips", reason)
+                self.assertIn("1:3.5.10-1.0.1.el9_9", reason)
+                self.assertIn("ELSA-2026-111466", reason)
+                self.assertIn("ELSA-2026-500743", reason)
+                self.assertIn("Re-review", reason)
+
     def test_only_verified_fips_findings_are_exempted(self):
         spec = importlib.util.spec_from_file_location("container_scan_summary", SCAN_SUMMARY)
         scanner = importlib.util.module_from_spec(spec)
@@ -81,11 +94,13 @@ class SqlRuntimeSecurityTests(unittest.TestCase):
             {"rule_id": "ELSA-2026-500448-openssl-libs", "severity": "high", "description": "FIPS"},
             {"rule_id": "ELSA-2026-500659-openssl", "severity": "medium", "description": "FIPS"},
             {"rule_id": "ELSA-2026-500659-openssl-libs", "severity": "medium", "description": "FIPS"},
+            {"rule_id": "ELSA-2026-500743-openssl", "severity": "high", "description": "FIPS"},
+            {"rule_id": "ELSA-2026-500743-openssl-libs", "severity": "high", "description": "FIPS"},
             {"rule_id": "GO-2026-6809-stdlib", "severity": "low", "description": "Go stdlib"},
             {"rule_id": "GO-2026-6859-stdlib", "severity": "medium", "description": "Go stdlib"},
         ]
         self.assertEqual(
-            findings[4:],
+            findings[6:],
             scanner.actionable_fixable_findings(findings, allowlist),
         )
 
