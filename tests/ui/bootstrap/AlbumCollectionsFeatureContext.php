@@ -83,12 +83,12 @@ class AlbumCollectionsFeatureContext implements Context {
         $sql = new Sql();
         try {
             $next = $sql->getRow(
-                'SELECT COALESCE(MAX(collectionOrder), -1) + 1 AS n FROM albums WHERE parent = ?',
+                'SELECT COALESCE(MAX(sortOrder), -1) + 1 AS n FROM album_collection_memberships WHERE collection_id = ?',
                 [self::COLLECTION_ID]
             );
             $sql->executeStatement(
-                'UPDATE albums SET parent = ?, collectionOrder = ? WHERE id = ?',
-                [self::COLLECTION_ID, (int)$next['n'], $id]
+                'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (?, ?, ?)',
+                [self::COLLECTION_ID, $id, (int)$next['n']]
             );
         } finally {
             $sql->disconnect();
@@ -175,8 +175,8 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($moving) {
             $sql = new Sql();
             try {
-                $row = $sql->getRow('SELECT collectionOrder FROM albums WHERE id = ?', [$moving]);
-                return $row !== null && (int)$row['collectionOrder'] === 0;
+                $row = $sql->getRow('SELECT sortOrder FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?', [self::COLLECTION_ID, $moving]);
+                return $row !== null && (int)$row['sortOrder'] === 0;
             } finally {
                 $sql->disconnect();
             }
@@ -240,9 +240,9 @@ class AlbumCollectionsFeatureContext implements Context {
     public function albumPreserved(int $id): void {
         $sql = new Sql();
         try {
-            $album = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$id]);
+            $album = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$id]);
             Assert::assertNotNull($album);
-            Assert::assertNull($album['parent']);
+            Assert::assertNull($album['collection_id']);
         } finally {
             $sql->disconnect();
         }
@@ -453,8 +453,8 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($albumId) {
             $sql = new Sql();
             try {
-                $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
-                return $row !== null && (int)$row['parent'] === self::COLLECTION_ID;
+                $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
+                return $row !== null && (int)$row['collection_id'] === self::COLLECTION_ID;
             } finally {
                 $sql->disconnect();
             }
@@ -471,8 +471,8 @@ class AlbumCollectionsFeatureContext implements Context {
         ));
         $sql = new Sql();
         try {
-            $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
-            Assert::assertSame(self::COLLECTION_ID, (int)$row['parent']);
+            $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
+            Assert::assertSame(self::COLLECTION_ID, (int)$row['collection_id']);
         } finally {
             $sql->disconnect();
         }
@@ -518,8 +518,8 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($albumId) {
             $sql = new Sql();
             try {
-                $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
-                return $row !== null && $row['parent'] === null;
+                $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
+                return $row !== null && $row['collection_id'] === null;
             } finally {
                 $sql->disconnect();
             }
@@ -580,9 +580,9 @@ class AlbumCollectionsFeatureContext implements Context {
     public function galleryRemainsAttached(int $albumId): void {
         $sql = new Sql();
         try {
-            $row = $sql->getRow('SELECT parent FROM albums WHERE id = ?', [$albumId]);
+            $row = $sql->getRow('SELECT collection_id FROM album_collection_memberships WHERE album_id = ? AND collection_id = ' . self::COLLECTION_ID, [$albumId]);
             Assert::assertNotNull($row);
-            Assert::assertSame(self::COLLECTION_ID, (int)$row['parent']);
+            Assert::assertSame(self::COLLECTION_ID, (int)$row['collection_id']);
         } finally {
             $sql->disconnect();
         }
@@ -637,10 +637,10 @@ class AlbumCollectionsFeatureContext implements Context {
         $this->wait->until(function () use ($movingId, $precedingId) {
             $sql = new Sql();
             try {
-                $moving = $sql->getRow('SELECT collectionOrder FROM albums WHERE id = ?', [$movingId]);
-                $preceding = $sql->getRow('SELECT collectionOrder FROM albums WHERE id = ?', [$precedingId]);
+                $moving = $sql->getRow('SELECT sortOrder FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?', [self::COLLECTION_ID, $movingId]);
+                $preceding = $sql->getRow('SELECT sortOrder FROM album_collection_memberships WHERE collection_id = ? AND album_id = ?', [self::COLLECTION_ID, $precedingId]);
                 return $moving !== null && $preceding !== null &&
-                    (int)$moving['collectionOrder'] < (int)$preceding['collectionOrder'];
+                    (int)$moving['sortOrder'] < (int)$preceding['sortOrder'];
             } finally {
                 $sql->disconnect();
             }
