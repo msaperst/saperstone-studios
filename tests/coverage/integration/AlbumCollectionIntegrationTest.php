@@ -33,10 +33,13 @@ class AlbumCollectionIntegrationTest extends TestCase {
                     (98884, 'Other collection', '', '', 5, NULL, 1)"
         );
         $this->sql->executeStatement(
-            "INSERT INTO albums (id, name, description, location, owner, code, parent, collectionOrder)
-             VALUES (98881, 'Bimah', '', 'test-bimah', 4, 'BIMAH98881', 98880, 0),
-                    (98882, 'Party', '', 'test-party', 4, NULL, 98880, 1),
-                    (98883, 'Standalone', '', 'test-standalone', 5, NULL, NULL, NULL)"
+            "INSERT INTO albums (id, name, description, location, owner, code)
+             VALUES (98881, 'Bimah', '', 'test-bimah', 4, 'BIMAH98881'),
+                    (98882, 'Party', '', 'test-party', 4, NULL),
+                    (98883, 'Standalone', '', 'test-standalone', 5, NULL)"
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (98880, 98881, 0), (98880, 98882, 1)'
         );
         $this->sql->executeStatement(
             "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
@@ -96,7 +99,7 @@ class AlbumCollectionIntegrationTest extends TestCase {
         Album::withId(98880)->delete();
         self::assertNull($this->sql->getRow('SELECT id FROM albums WHERE id = 98880'));
         self::assertSame(2, $this->sql->getRowCount('SELECT id FROM albums WHERE id IN (98881, 98882)'));
-        self::assertNull($this->sql->getRow('SELECT parent FROM albums WHERE id = 98881')['parent']);
+        self::assertSame(0, $this->sql->getRowCount('SELECT 1 FROM album_collection_memberships WHERE album_id = 98881'));
         self::assertSame('BIMAH98881', $this->sql->getRow('SELECT code FROM albums WHERE id = 98881')['code']);
         self::assertSame(1, $this->sql->getRowCount('SELECT id FROM album_images WHERE album = 98881'));
     }
@@ -104,7 +107,7 @@ class AlbumCollectionIntegrationTest extends TestCase {
     public function testUploaderCannotMoveChildOutOfSharedCollection(): void {
         $_SESSION['hash'] = 'c90788c0e409eac6a95f6c6360d8dbf7';
         $this->expectException(AlbumException::class);
-        Album::withId(98881)->setParent(null);
+        Album::withId(98881)->removeFromCollection(98880);
     }
 
     public function testUploaderCannotAttachSomebodyElsesAlbum(): void {
@@ -117,7 +120,7 @@ class AlbumCollectionIntegrationTest extends TestCase {
     public function testUploaderCanOrganizeUnsharedOwnedAlbums(): void {
         $this->sql->executeStatement('UPDATE albums SET code = NULL WHERE id = 98880');
         $_SESSION['hash'] = 'c90788c0e409eac6a95f6c6360d8dbf7';
-        Album::withId(98881)->setParent(null);
+        Album::withId(98881)->removeFromCollection(98880);
         self::assertNull(Album::withId(98881)->getParentId());
         Album::withId(98881)->setParent(98880);
         self::assertSame(98880, Album::withId(98881)->getParentId());
@@ -166,7 +169,7 @@ class AlbumCollectionIntegrationTest extends TestCase {
         Album::withId(98881)->setCoverImage($imageId);
         $this->sql->executeStatement('DELETE FROM album_images WHERE id = ?', [$imageId]);
         self::assertNull(Album::withId(98881)->resolveCoverImage());
-        self::assertSame(2, $this->sql->getRowCount('SELECT id FROM albums WHERE parent = 98880'));
+        self::assertSame(2, $this->sql->getRowCount('SELECT album_id FROM album_collection_memberships WHERE collection_id = 98880'));
     }
 
     public function testARegularAlbumCannotBecomeAParent(): void {
@@ -305,16 +308,54 @@ class AlbumCollectionIntegrationTest extends TestCase {
         $_SESSION['hash'] = '1d7505e7f434a7713e84ba399e937191';
         $album = Album::withId(98881);
         $album->setParent(98884);
-        self::assertSame(98884, $album->getParentId());
+        self::assertSame([98880, 98884], $album->getParentIds());
         self::assertSame('BIMAH98881', Album::withId(98881)->getCode());
         self::assertSame([98881], array_map(
             static fn(Album $child): int => (int)$child->getId(),
             Album::withId(98884)->getChildren()
         ));
         $album->setParent(98884);
-        self::assertSame(98884, (int)$this->sql->getRow(
-            'SELECT parent FROM albums WHERE id = 98881'
-        )['parent']);
+        self::assertSame(2, $this->sql->getRowCount(
+            'SELECT 1 FROM album_collection_memberships WHERE album_id = 98881'
+        ));
+    }
+
+    public function testMultipleMembershipsHaveIndependentOrderAndAccess(): void {
+        $_SESSION['hash'] = '1d7505e7f434a7713e84ba399e937191';
+        $album = Album::withId(98881);
+        $album->setParent(98884);
+        self::assertSame([98880, 98884], $album->getParentIds());
+        self::assertSame([98881, 98882], array_map(
+            static fn(Album $child): int => (int)$child->getId(),
+            Album::withId(98880)->getChildren()
+        ));
+        Album::withId(98880)->reorderChildren([98882, 98881]);
+        self::assertSame([98881], array_map(
+            static fn(Album $child): int => (int)$child->getId(),
+            Album::withId(98884)->getChildren()
+        ));
+
+        unset($_SESSION['hash']);
+        $_COOKIE['searched'] = json_encode([98884 => hash('sha256', 'albumMISSING')]);
+        self::assertFalse(Album::withId(98884)->canUserAccess());
+        $this->sql->executeStatement("UPDATE albums SET code = 'SECOND98884' WHERE id = 98884");
+        $_COOKIE['searched'] = json_encode([98884 => hash('sha256', 'albumSECOND98884')]);
+        self::assertTrue(Album::withId(98881)->canUserAccess());
+        self::assertFalse(Album::withId(98882)->canUserAccess());
+        $_COOKIE = [];
+        self::assertFalse(Album::withId(98881)->canUserAccess());
+    }
+
+    public function testRemovingOneMembershipPreservesOthersAndCover(): void {
+        $_SESSION['hash'] = '1d7505e7f434a7713e84ba399e937191';
+        $album = Album::withId(98881);
+        $album->setParent(98884);
+        $album->removeFromCollection(98880);
+        self::assertSame([98884], $album->getParentIds());
+        self::assertSame([], Album::withId(98880)->getChildren());
+        self::assertCount(1, Album::withId(98884)->getChildren());
+        self::assertNotNull(Album::withId(98884)->resolveCoverImage());
+        self::assertSame('BIMAH98881', Album::withId(98881)->getCode());
     }
 
     public function testCollectionAndChildDefaultCoversUseProtectedCurrentMembership(): void {
@@ -327,7 +368,7 @@ class AlbumCollectionIntegrationTest extends TestCase {
         self::assertSame($photo, (int)$child->resolveCoverImage($photo)['id']);
         self::assertSame($photo, (int)$collection->resolveCoverImage($photo)['id']);
         self::assertNull(Album::withId(98882)->resolveCoverImage($photo));
-        $child->setParent(null);
+        $child->removeFromCollection(98880);
         self::assertNull(Album::withId(98880)->resolveCoverImage($photo));
         self::assertNull(Album::withId(98880)->resolveCoverImage());
     }
