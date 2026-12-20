@@ -24,8 +24,15 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
              VALUES (98870, 'Family Event', 'A special day', '', 1, 'EVENT98870', 1)"
         );
         $this->sql->executeStatement(
-            "INSERT INTO albums (id, name, description, location, owner, code, parent, collectionOrder)
-             VALUES (98871, 'Celebration', 'Reception', 'collection-test', 1, 'CHILD98871', 98870, 0)"
+            "INSERT INTO albums (id, name, description, location, owner, code)
+             VALUES (98871, 'Celebration', 'Reception', 'collection-test', 1, 'CHILD98871')"
+        );
+        $this->seedMembership();
+    }
+
+    private function seedMembership(): void {
+        $this->sql->executeStatement(
+            'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (98870, 98871, 0)'
         );
     }
 
@@ -172,7 +179,7 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
     }
 
     public function testEmptyCollectionExplainsThatNoGalleriesExist(): void {
-        $this->sql->executeStatement('UPDATE albums SET parent = NULL, collectionOrder = NULL WHERE id = 98871');
+        $this->sql->executeStatement('DELETE FROM album_collection_memberships WHERE album_id = 98871');
         $this->adminLogin();
         $response = $this->get('user/collection.php?collection=98870');
         self::assertSame(200, $response->getStatusCode());
