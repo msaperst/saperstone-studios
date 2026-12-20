@@ -307,7 +307,7 @@ class AlbumCollectionApiTest extends TestCase {
         $guestDenied = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98863', [
             'http_errors' => false
         ]);
-        self::assertSame(403, $guestDenied->getStatusCode());
+        self::assertSame(401, $guestDenied->getStatusCode());
     }
 
     public function testReorderMustContainAllAndOnlyTheChildren(): void {
