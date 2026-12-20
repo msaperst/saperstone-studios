@@ -374,6 +374,47 @@ test('collection page edit album action delegates to the existing admin editor',
     assert.deepEqual(calls, [41]);
 });
 
+test('collection card remove action reuses authorized detach confirmation', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    const confirmations = [];
+    context.confirmRemoveFromCollection = (collection, child, onSuccess) => {
+        confirmations.push({collection: collection.id, child: child.id, callback: typeof onSuccess});
+    };
+    environment.queueGet('/api/get-collection.php', {
+        type: 'success',
+        data: {id: 27, name: 'Family Event', owner: 1, shared: true,
+            children: [{id: 41, name: 'Celebration'}]}
+    });
+    const button = environment.element('.collection-detach-album-btn')
+        .attr('data-album-id', '41').attr('data-collection-id', '27');
+    environment.element('__document__').delegatedHandlers
+        .get('click .collection-detach-album-btn').call(button);
+    assert.deepEqual(JSON.parse(JSON.stringify(environment.calls.get.at(-1))), {
+        url: '/api/get-collection.php', data: {id: 27}
+    });
+    assert.deepEqual(confirmations, [{collection: 27, child: 41, callback: 'function'}]);
+    assert.equal(environment.calls.post.length, 0);
+});
+
+test('collection card removal handles missing membership and loading errors without mutation', () => {
+    const {environment} = createAlbumContext(scriptPath);
+    const button = environment.element('.collection-detach-album-btn')
+        .attr('data-album-id', '41').attr('data-collection-id', '27');
+    const handler = environment.element('__document__').delegatedHandlers
+        .get('click .collection-detach-album-btn');
+    environment.queueGet('/api/get-collection.php', {
+        type: 'success', data: {id: 27, owner: 1, shared: false, children: []}
+    });
+    handler.call(button);
+    assert.match(environment.alerts.at(-1), /can no longer be removed/);
+    environment.queueGet('/api/get-collection.php', {
+        type: 'failure', xhr: {responseText: 'Access denied'}
+    });
+    handler.call(button);
+    assert.equal(environment.alerts.at(-1), 'Access denied');
+    assert.equal(environment.calls.post.length, 0);
+});
+
 test('collection actor context reads role and ID from the page', () => {
     const {context, environment} = createAlbumContext(scriptPath, {myId: 3});
     environment.element('#collection-user-context').attr({
