@@ -310,6 +310,39 @@ class AlbumCollectionApiTest extends TestCase {
         self::assertSame(401, $guestDenied->getStatusCode());
     }
 
+    public function testAttachablePickerRejectsIncorrectMethodsAndTargets(): void {
+        $wrongMethod = $this->http->request('POST', 'api/get-attachable-albums.php', [
+            'cookies' => $this->role('admin'), 'http_errors' => false
+        ]);
+        self::assertSame(405, $wrongMethod->getStatusCode());
+        self::assertSame('GET', $wrongMethod->getHeaderLine('Allow'));
+
+        foreach (['', '?collection=98861', '?collection=999999', '?collection='] as $suffix) {
+            $response = $this->http->request('GET', 'api/get-attachable-albums.php' . $suffix, [
+                'cookies' => $this->role('admin'), 'http_errors' => false
+            ]);
+            self::assertSame(400, $response->getStatusCode(), $suffix);
+        }
+        $client = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98863', [
+            'cookies' => $this->role('client'), 'http_errors' => false
+        ]);
+        self::assertSame(403, $client->getStatusCode());
+    }
+
+    public function testUploaderPickerIncludesOnlyOwnedAlbumsWhenCollectionIsUnshared(): void {
+        $this->sql->executeStatement('UPDATE albums SET code = NULL WHERE id = 98860');
+        $response = $this->http->request('GET', 'api/get-attachable-albums.php?collection=98860', [
+            'cookies' => $this->role('uploader')
+        ]);
+        self::assertSame(200, $response->getStatusCode());
+        $rows = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR)['data'];
+        self::assertNotContains(98861, array_map('intval', array_column($rows, 'id')));
+        foreach ($rows as $row) {
+            self::assertSame(4, (int)$row['owner']);
+            self::assertArrayNotHasKey('code', $row);
+        }
+    }
+
     public function testReorderMustContainAllAndOnlyTheChildren(): void {
         $invalid = $this->http->request('POST', 'api/reorder-collection.php', [
             'cookies' => $this->role('admin'),
