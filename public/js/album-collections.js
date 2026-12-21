@@ -160,6 +160,12 @@ function showCollectionDownloadDialog() {
                     });
                     holder.append(groups);
                     holder.append($('<p>').text('Photos without download rights will not be included.'));
+                    if (preview.overLimit) {
+                        holder.append($('<p>').addClass('alert alert-info').text(
+                            'This collection has more than ' + preview.maxImages +
+                            ' downloadable photos. Download individual galleries instead.'
+                        ));
+                    }
                     holder.append($('<p>').addClass('collection-download-terms-text').html(downloadTermsMessage()));
                     holder.append($('<label>').append($('<input>').attr({
                         id: 'collection-download-terms', type: 'checkbox'
@@ -172,6 +178,10 @@ function showCollectionDownloadDialog() {
                     label: 'Download permitted photos',
                     cssClass: 'btn-success',
                     action: function (dialog) {
+                        if (preview.overLimit) {
+                            $('#collection-download-status').text('Download individual galleries instead.');
+                            return;
+                        }
                         if (preview.eligible === 0) {
                             $('#collection-download-status').text('No photographs are available to download.');
                             return;
