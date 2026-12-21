@@ -58,7 +58,13 @@ class CollectionDownloadArchive {
         $entries = [];
         $bytes = 0;
         foreach ($eligible as $image) {
-            $source = self::resolveSource((string)$image['location']);
+            $albumFolder = trim(str_replace('\\', '/', (string)($image['albumLocation'] ?? '')), '/');
+            $location = (string)$image['location'];
+            if ($albumFolder === '' || str_contains($albumFolder, '..')
+                || !str_starts_with($location, '/albums/' . $albumFolder . '/')) {
+                throw new RuntimeException('Album file is outside its authorized directory');
+            }
+            $source = self::resolveSource($location);
             $bytes += filesize($source);
             if ($bytes > self::MAX_BYTES) {
                 throw new RuntimeException('Download is too large; download individual galleries');
