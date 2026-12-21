@@ -815,18 +815,35 @@ class AlbumCollectionsFeatureContext implements Context {
     /** @When /^I set the new collection code to "([^"]+)"$/ */
     public function setNewCollectionCode(string $code): void {
         Assert::assertNotNull($this->newCollectionId);
-        $field = $this->driver->findElement(WebDriverBy::id('collection-code'));
+        // Earlier BootstrapDialog instances can remain in the DOM while
+        // transitioning; restrict the edit to the currently active dialog.
+        $dialog = $this->lastDialog();
+        $field = $dialog->findElement(WebDriverBy::id('collection-code'));
+        $this->wait->until(WebDriverExpectedCondition::visibilityOf($field));
         $field->clear();
         $field->sendKeys($code);
+        Assert::assertSame($code, $field->getAttribute('value'));
         $this->lastDialogButton('Save Details')->click();
+
+        // Fail with the actual UI/API error rather than a bare Selenium
+        // timeout, so an escaped regression is diagnosable in CI.
         $this->wait->until(function () use ($code) {
             $sql = new Sql();
             try {
                 $row = $sql->getRow('SELECT code FROM albums WHERE id = ?', [$this->newCollectionId]);
-                return $row !== null && $row['code'] === $code;
+                if ($row !== null && $row['code'] === $code) {
+                    return true;
+                }
             } finally {
                 $sql->disconnect();
             }
+            $errors = $this->driver->findElements(
+                WebDriverBy::cssSelector('.bootstrap-dialog.modal.in .alert-danger')
+            );
+            if ($errors !== []) {
+                Assert::fail('Collection code save failed: ' . $errors[0]->getText());
+            }
+            return false;
         });
     }
 
