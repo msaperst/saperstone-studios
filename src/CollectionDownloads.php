@@ -27,55 +27,76 @@ class CollectionDownloads {
 
         $sql = new Sql();
         try {
-            $rows = $sql->getRows(
-                'SELECT ai.id, ai.album, ai.location, ai.sequence,
-                        a.owner, a.name AS albumName, a.location AS albumLocation
+            $userId = $viewer->isLoggedIn() ? (string)$viewer->getId() : '0';
+            $isAdmin = $viewer->isAdmin() ? 1 : 0;
+            $isUploader = $viewer->isUploader() ? 1 : 0;
+
+            // SQL evaluates the existing per-album/per-image rights without
+            // materializing the entire collection in PHP. Even a 10k-image
+            // collection produces a compact summary of its ~100 albums.
+            $canDownload = "(? = 1 OR (? = 1 AND a.owner = ?)
+                OR EXISTS (
+                    SELECT 1 FROM download_rights r
+                    WHERE (r.user = ? OR r.user = '0')
+                        AND (r.album = CAST(a.id AS CHAR) OR (r.album = '*' AND r.user <> '0'))
+                        AND (r.image = CAST(ai.id AS CHAR) OR r.image = '*')
+                ))";
+            $rightsParams = [$isAdmin, $isUploader, (int)$viewer->getId(), $userId];
+
+            $summary = $sql->getRows(
+                'SELECT a.id AS albumId, a.name, COUNT(ai.id) AS total,
+                        SUM(CASE WHEN ai.id IS NOT NULL AND ' . $canDownload . '
+                                 THEN 1 ELSE 0 END) AS eligible
                  FROM album_collection_memberships m
                  JOIN albums a ON a.id = m.album_id
-                 JOIN album_images ai ON ai.album = a.id
-                 WHERE m.collection_id = ? AND ai.active = 1
-                 ORDER BY m.sortOrder, m.album_id, ai.sequence, ai.id
-                 LIMIT ?',
-                [$collection->getId(), self::MAX_IMAGES + 1]
-            );
-            if (count($rows) > self::MAX_IMAGES) {
-                throw new BadAlbumException('Collection exceeds the download limit; download galleries separately');
-            }
-            // Match the actual standalone ZIP contract: account ID grants
-            // when logged in, or public user-0 grants for guests. Guest
-            // favorites still use the separate IP-based identifier.
-            $grantUserId = $viewer->isLoggedIn() ? (string)$viewer->getId() : '0';
-            $grants = $sql->getRows(
-                "SELECT user, album, image FROM download_rights WHERE user = ? OR user = '0'",
-                [$grantUserId]
-            );
-            $eligible = CollectionDownloadEligibility::filter(
-                $rows,
-                $grants,
-                $grantUserId,
-                $viewer->isAdmin(),
-                $viewer->isUploader()
+                 LEFT JOIN album_images ai ON ai.album = a.id AND ai.active = 1
+                 WHERE m.collection_id = ?
+                 GROUP BY a.id, a.name, m.sortOrder
+                 ORDER BY m.sortOrder, a.id',
+                array_merge($rightsParams, [$collection->getId()])
             );
 
+            $total = 0;
+            $eligibleCount = 0;
             $groups = [];
-            foreach ($rows as $row) {
-                $key = (int)$row['album'];
-                if (!isset($groups[$key])) {
-                    $groups[$key] = [
-                        'albumId' => $key, 'name' => $row['albumName'],
-                        'total' => 0, 'eligible' => 0
-                    ];
-                }
-                ++$groups[$key]['total'];
+            foreach ($summary as $group) {
+                $count = (int)$group['total'];
+                $allowed = (int)$group['eligible'];
+                $total += $count;
+                $eligibleCount += $allowed;
+                $groups[] = [
+                    'albumId' => (int)$group['albumId'],
+                    'name' => $group['name'],
+                    'total' => $count,
+                    'eligible' => $allowed
+                ];
             }
-            foreach ($eligible as $row) {
-                ++$groups[(int)$row['album']]['eligible'];
+
+            $overLimit = $eligibleCount > self::MAX_IMAGES;
+            $eligible = [];
+            if ($eligibleCount > 0 && !$overLimit) {
+                // Fetch original locations only when a bounded download is
+                // possible. This is intentionally not returned by the API.
+                $eligible = $sql->getRows(
+                    'SELECT ai.id, ai.album, ai.location, ai.sequence,
+                            a.owner, a.name AS albumName, a.location AS albumLocation
+                     FROM album_collection_memberships m
+                     JOIN albums a ON a.id = m.album_id
+                     JOIN album_images ai ON ai.album = a.id
+                     WHERE m.collection_id = ? AND ai.active = 1
+                       AND ' . $canDownload . '
+                     ORDER BY m.sortOrder, m.album_id, ai.sequence, ai.id
+                     LIMIT ?',
+                    array_merge([$collection->getId()], $rightsParams, [self::MAX_IMAGES])
+                );
             }
 
             return [
-                'total' => count($rows),
+                'total' => $total,
+                'eligibleCount' => $eligibleCount,
+                'overLimit' => $overLimit,
                 'eligible' => $eligible,
-                'groups' => array_values($groups)
+                'groups' => $groups
             ];
         } finally {
             $sql->disconnect();
