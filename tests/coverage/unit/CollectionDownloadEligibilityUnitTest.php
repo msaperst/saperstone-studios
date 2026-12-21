@@ -45,6 +45,15 @@ class CollectionDownloadEligibilityUnitTest extends TestCase {
         ));
     }
 
+    public function testGlobalAnonymousWildcardDoesNotExpandExistingDownloadEndpointRights(): void {
+        // The legacy ZIP endpoint accepts public grants for named albums,
+        // but not a blanket public download grant across every album.
+        $grants = [['user' => '0', 'album' => '*', 'image' => '*']];
+        self::assertSame([], CollectionDownloadEligibility::filter(
+            self::IMAGES, $grants, 7, false, false
+        ));
+    }
+
     public function testAdminAndOwnedUploaderCanDownloadManagedAlbums(): void {
         self::assertCount(3, CollectionDownloadEligibility::filter(
             self::IMAGES, [], 1, true, false
