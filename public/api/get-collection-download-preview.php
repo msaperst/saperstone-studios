@@ -13,7 +13,9 @@ try {
     header('Cache-Control: private, no-store');
     echo json_encode([
         'total' => $preview['total'],
-        'eligible' => count($preview['eligible']),
+        'eligible' => $preview['eligibleCount'],
+        'overLimit' => $preview['overLimit'],
+        'maxImages' => CollectionDownloads::MAX_IMAGES,
         'groups' => $preview['groups']
     ]);
 } catch (BadAlbumException $exception) {
