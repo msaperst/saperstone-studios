@@ -38,3 +38,24 @@
 .collection-card-actions .btn + .btn {
     margin-left: 6px;
 }
+
+/* Collection-wide favorites use the same protected CSS-background approach
+   as album thumbnails. No full-size originals are placed in image src. */
+.collection-favorites-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 14px;
+}
+.collection-favorite-card a { display: flex; flex-direction: column; gap: 6px; }
+.collection-favorite-cover {
+    display: block;
+    aspect-ratio: 1 / 1;
+    background: #eee center / cover no-repeat;
+    border-radius: 4px;
+}
+.collection-favorite-card .btn { margin-top: 5px; }
+.collection-favorites-group { margin-bottom: 24px; }
+.collection-favorites-modal { max-height: 65vh; overflow-y: auto; }
+@media (max-width: 480px) {
+    .collection-favorites-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
