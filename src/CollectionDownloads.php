@@ -43,9 +43,25 @@ class CollectionDownloads {
                 $viewer->isUploader()
             );
 
+            $groups = [];
+            foreach ($rows as $row) {
+                $key = (int)$row['album'];
+                if (!isset($groups[$key])) {
+                    $groups[$key] = [
+                        'albumId' => $key, 'name' => $row['albumName'],
+                        'total' => 0, 'eligible' => 0
+                    ];
+                }
+                ++$groups[$key]['total'];
+            }
+            foreach ($eligible as $row) {
+                ++$groups[(int)$row['album']]['eligible'];
+            }
+
             return [
                 'total' => count($rows),
-                'eligible' => $eligible
+                'eligible' => $eligible,
+                'groups' => array_values($groups)
             ];
         } finally {
             $sql->disconnect();
