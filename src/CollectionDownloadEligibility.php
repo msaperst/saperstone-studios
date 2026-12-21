@@ -22,6 +22,11 @@ class CollectionDownloadEligibility {
                 if ((string)$grant['user'] !== (string)$userId && (string)$grant['user'] !== '0') {
                     continue;
                 }
+                if ((string)$grant['user'] === '0' && (string)$grant['album'] === '*') {
+                    // Match the actual legacy download endpoint, not its
+                    // broader is-downloadable UI hint.
+                    continue;
+                }
                 if ((string)$grant['album'] !== '*' && (int)$grant['album'] !== (int)$image['album']) {
                     continue;
                 }
