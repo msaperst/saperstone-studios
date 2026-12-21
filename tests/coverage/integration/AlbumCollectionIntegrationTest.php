@@ -4,6 +4,7 @@ namespace coverage\integration;
 
 use Album;
 use AlbumException;
+use CollectionFavorites;
 use BadAlbumException;
 use PHPUnit\Framework\TestCase;
 use Sql;
@@ -56,6 +57,45 @@ class AlbumCollectionIntegrationTest extends TestCase {
         $this->sql->disconnect();
         $_SESSION = $this->savedSession;
         $_COOKIE = $this->savedCookies;
+    }
+
+    public function testCollectionFavoritesRespectMembershipAndViewerIdentity(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98882, 'Party photo', 1, '', '/albums/test-party/party.jpeg', 400, 300, 1),
+                    (98883, 'Unrelated', 1, '', '/albums/test-standalone/other.jpeg', 400, 300, 1)"
+        );
+        $photos = $this->sql->getRows(
+            'SELECT id, album FROM album_images WHERE album IN (98881, 98882, 98883) ORDER BY album'
+        );
+        foreach ($photos as $photo) {
+            $this->sql->executeStatement(
+                'INSERT INTO favorites (user, album, image) VALUES (?, ?, ?)',
+                ['collection-tdd-viewer', $photo['album'], $photo['id']]
+            );
+        }
+        try {
+            $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+            $collection = Album::withId(98880);
+            $rows = CollectionFavorites::forViewer($collection, 'collection-tdd-viewer', 0, 20);
+            self::assertSame([98881, 98882], array_map('intval', array_column($rows, 'albumId')));
+            self::assertSame([], CollectionFavorites::forViewer($collection, 'other-viewer', 0, 20));
+
+            $this->sql->executeStatement(
+                'DELETE FROM album_collection_memberships WHERE collection_id = 98880 AND album_id = 98882'
+            );
+            self::assertSame([98881], array_map('intval', array_column(
+                CollectionFavorites::forViewer($collection, 'collection-tdd-viewer', 0, 20), 'albumId'
+            )));
+        } finally {
+            $this->sql->executeStatement("DELETE FROM favorites WHERE user = 'collection-tdd-viewer'");
+        }
+    }
+
+    public function testCollectionFavoritesRejectInaccessibleAndNonCollectionAlbums(): void {
+        $_COOKIE = [];
+        $this->expectException(AlbumException::class);
+        CollectionFavorites::forViewer(Album::withId(98880), 'anyone', 0, 20);
     }
 
     public function testCollectionIsOrganizationalAndChildrenAreOrdered(): void {
