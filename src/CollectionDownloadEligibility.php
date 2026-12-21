@@ -8,13 +8,13 @@ class CollectionDownloadEligibility {
     public static function filter(
         array $images,
         array $grants,
-        int $userId,
+        int|string $userId,
         bool $isAdmin,
         bool $isUploader
     ): array {
         $allowed = [];
         foreach ($images as $image) {
-            if ($isAdmin || ($isUploader && (int)$image['owner'] === $userId)) {
+            if ($isAdmin || ($isUploader && (int)$image['owner'] === (int)$userId)) {
                 $allowed[] = $image;
                 continue;
             }
