@@ -101,6 +101,8 @@ function showCollectionFavorites() {
                                     }).done(function () {
                                         card.remove();
                                         visible -= 1;
+                                        // Deleting an earlier page entry shifts later SQL offsets.
+                                        offset = Math.max(0, offset - 1);
                                         if (!wrapper.find('.collection-favorite-card').length) wrapper.remove();
                                         $('#collection-favorites-status').text(visible ?
                                             visible + ' favorites shown' : 'No favorites in this collection yet.');
