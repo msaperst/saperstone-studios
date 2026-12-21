@@ -57,6 +57,42 @@ class AlbumCollectionsFeatureContext implements Context {
         }
     }
 
+    /** @When /^I open favorites for the collection$/ */
+    public function openCollectionFavorites(): void {
+        $button = WebDriverBy::id('collection-favorites-btn');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::id('collection-favorites-status')
+        ));
+    }
+
+    /** @Then /^the collection favorites include a photo from album (\d+)$/ */
+    public function collectionFavoritesContainAlbum(int $albumId): void {
+        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated(
+            WebDriverBy::cssSelector('.collection-favorites-group[data-album-id="' . $albumId . '"] .collection-favorite-card')
+        ));
+    }
+
+    /** @When /^I open the collection Download All dialog$/ */
+    public function openCollectionDownloadDialog(): void {
+        $button = WebDriverBy::id('collection-download-btn');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::cssSelector('.collection-download-dialog')
+        ));
+    }
+
+    /** @Then /^the collection download dialog reports (\d+) of (\d+) photos permitted$/ */
+    public function collectionDownloadPermissionSummary(int $eligible, int $total): void {
+        $dialog = $this->driver->findElement(WebDriverBy::cssSelector('.collection-download-dialog'));
+        Assert::assertStringContainsString(
+            'You may download ' . $eligible . ' of ' . $total . ' photos',
+            $dialog->getText()
+        );
+    }
+
     /** @Given /^a collection named "([^"]+)" exists$/ */
     public function collectionExists(string $name): void {
         $this->createCollection($name, null);
