@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {createJQueryEnvironment} = require('./helpers/jquery-mock');
-const {loadBrowserScript} = require('./helpers/load-browser-script');
+const {loadBrowserScripts} = require('./helpers/load-browser-script');
 
 test('collection breadcrumb sticks below navbar and restores on scroll up', () => {
     const env = createJQueryEnvironment({autoReady: false});
@@ -12,7 +12,7 @@ test('collection breadcrumb sticks below navbar and restores on scroll up', () =
     const window = {};
     const scroll = env.element('[object Object]');
     scroll.scrollTop = () => 100;
-    loadBrowserScript('public/js/album-collections.js', {
+    loadBrowserScripts(['public/js/sticky-breadcrumb.js', 'public/js/album-collections.js'], {
         $: env.$, document: env.document, window, Math
     });
     env.runReady();
@@ -35,7 +35,7 @@ test('sticky collection breadcrumb tracks taller navbar and viewport resize', ()
     const win = {};
     const scroll = env.element('[object Object]');
     scroll.scrollTop = () => 150;
-    loadBrowserScript('public/js/album-collections.js', {
+    loadBrowserScripts(['public/js/sticky-breadcrumb.js', 'public/js/album-collections.js'], {
         $: env.$, document: env.document, window: win, Math
     });
     env.runReady();
