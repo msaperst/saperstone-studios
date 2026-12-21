@@ -151,6 +151,37 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         self::assertSame(1, $this->elementCount($response, "//*[@id='album-grid']"));
     }
 
+    public function testCollectionBreadcrumbOffersFavoritesDownloadsAndSharedStickyBehavior(): void {
+        $this->grantCode(98870, 'EVENT98870');
+        $response = $this->get('user/collection.php?collection=98870');
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame(1, $this->elementCount(
+            $response, "//ol[contains(@class,'breadcrumb')]//button[@id='collection-favorites-btn']"
+        ));
+        self::assertSame(1, $this->elementCount(
+            $response, "//ol[contains(@class,'breadcrumb')]//button[@id='collection-download-btn']"
+        ));
+        $html = (string)$response->getBody();
+        $sticky = strpos($html, '/js/sticky-breadcrumb');
+        $collection = strpos($html, '/js/album-collections.');
+        self::assertNotFalse($sticky);
+        self::assertNotFalse($collection);
+        self::assertLessThan($collection, $sticky);
+        self::assertStringNotContainsString('<img src="/albums/', $html);
+    }
+
+    public function testAlbumPageAlsoLoadsSharedStickyBreadcrumbBeforeInitialization(): void {
+        $this->grantCode(98870, 'EVENT98870');
+        $response = $this->get('user/album.php?album=98871');
+        self::assertSame(200, $response->getStatusCode());
+        $html = (string)$response->getBody();
+        $sticky = strpos($html, '/js/sticky-breadcrumb');
+        $init = strpos($html, '/js/album-init.');
+        self::assertNotFalse($sticky);
+        self::assertNotFalse($init);
+        self::assertLessThan($init, $sticky);
+    }
+
     public function testChildOnlyCodeCannotRevealParentOrItsUrl(): void {
         $this->grantCode(98871, 'CHILD98871');
         $response = $this->get('user/album.php?album=98871');
