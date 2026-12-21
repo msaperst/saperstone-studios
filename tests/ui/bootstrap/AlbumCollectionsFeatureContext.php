@@ -57,6 +57,35 @@ class AlbumCollectionsFeatureContext implements Context {
         }
     }
 
+    /**
+     * Large-collection browser fixture: metadata only, no thousands of
+     * actual image conversions. AlbumFeatureContext cleans these records.
+     * @Given /^album (\d+) contains (\d+) metadata-only photos$/
+     */
+    public function albumContainsManyMetadataPhotos(int $albumId, int $count): void {
+        Assert::assertGreaterThan(0, $count);
+        Assert::assertLessThanOrEqual(1200, $count);
+        $sql = new Sql();
+        try {
+            for ($start = 0; $start < $count; $start += 100) {
+                $values = [];
+                $params = [];
+                for ($i = $start; $i < min($start + 100, $count); ++$i) {
+                    $values[] = '(?, ?, ?, ?, ?, ?, ?, ?)';
+                    array_push($params, $albumId, 'Image ' . $i, $i, '',
+                        '/albums/sample-album/metadata-only-' . $albumId . '-' . $i . '.jpg',
+                        400, 300, 1);
+                }
+                $sql->executeStatement(
+                    'INSERT INTO album_images (album, title, sequence, caption, location, width, height, active) VALUES ' .
+                    implode(',', $values), $params
+                );
+            }
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
     /** @When /^I open favorites for the collection$/ */
     public function openCollectionFavorites(): void {
         $button = WebDriverBy::id('collection-favorites-btn');
