@@ -59,3 +59,35 @@
 @media (max-width: 480px) {
     .collection-favorites-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* Preserve the album breadcrumb's fixed-position behavior while allowing
+   the collection's extra actions to wrap on narrow screens. */
+.collection-breadcrumb {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 6px;
+    row-gap: 6px;
+}
+.collection-breadcrumb > li {
+    display: inline-flex;
+    align-items: center;
+}
+.collection-breadcrumb > li.pull-right {
+    float: none !important;
+}
+.collection-breadcrumb #collection-breadcrumb-name {
+    margin-right: auto;
+}
+.collection-breadcrumb > li.no-before .btn {
+    white-space: nowrap;
+}
+@media (max-width: 600px) {
+    .collection-breadcrumb {
+        padding: 10px 12px;
+    }
+    .collection-breadcrumb > li.no-before .btn {
+        padding: 7px 9px;
+        font-size: 14px;
+    }
+}
