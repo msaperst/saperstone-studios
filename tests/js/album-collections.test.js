@@ -140,3 +140,22 @@ test('collection download failures never navigate to an untrusted URL', () => {
     assert.match(environment.element('#collection-download-status').text(),
         /Unexpected download response/);
 });
+
+test('large collection preview remains available but never attempts an oversized ZIP', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {
+            total: 10500, eligible: 3800, overLimit: true, maxImages: 1000,
+            groups: [{albumId: 1, name: 'Ceremony', total: 10500, eligible: 3800}]
+        }
+    });
+    context.showCollectionDownloadDialog();
+    const modal = environment.dialogs.at(-1);
+    const holder = modal.message();
+    assert.equal(holder.appended[0].text(), 'You may download 3800 of 10500 photos in this collection.');
+    environment.element('#collection-download-terms').prop('checked', true);
+    modal.buttons[0].action.call(environment.createButton(), environment.createDialog());
+    assert.equal(environment.calls.post.length, 0);
+    assert.match(environment.element('#collection-download-status').text(), /individual galleries/);
+});
