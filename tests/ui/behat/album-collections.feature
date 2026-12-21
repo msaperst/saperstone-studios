@@ -237,3 +237,25 @@ Feature: Organizational parent and child albums
     And I attach album 99999 to the second collection from the filtered picker
     Then album 99999 remains a child of both collections
 
+
+  Scenario: Favorites aggregate selections from child albums
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And album 99999 exists with 16 images
+    And a collection named "Mitzvah" exists
+    And album 99999 belongs to that collection
+    And album 99999 image 2 is a favorite
+    When I am on the "user/collection.php?collection=98875" page
+    And I open favorites for the collection
+    Then the collection favorites include a photo from album 99999
+
+  Scenario: Collection access code grants viewing but no download rights
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And album 99999 exists with 16 images
+    And a collection named "Mitzvah" exists with code "EVENT99999"
+    And album 99999 belongs to that collection
+    When I logout
+    And I search for album "EVENT99999"
+    And I open the collection Download All dialog
+    Then the collection download dialog reports 0 of 16 photos permitted
