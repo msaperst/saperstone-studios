@@ -123,6 +123,7 @@ $date = $collection->getDataArray()['date'];
     <?php require_once dirname($_SERVER['DOCUMENT_ROOT']) . '/templates/footer.php'; ?>
 </div>
 <script src="<?php echo Strings::assetUrl('/js/sticky-breadcrumb.js'); ?>"></script>
+<script src="<?php echo Strings::assetUrl('/js/download-terms.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/album-collections.js'); ?>"></script>
 <?php if ($user->isAdmin()) { ?>
     <div id="collection-user-context" class="hidden" data-role="admin"
