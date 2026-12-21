@@ -94,6 +94,20 @@ class AlbumCollectionIntegrationTest extends TestCase {
         }
     }
 
+    public function testCollectionFavoritesRejectInvalidPaginationAndNonCollectionTargets(): void {
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        foreach ([[-1, 60], [0, 0], [0, 101]] as [$offset, $limit]) {
+            try {
+                CollectionFavorites::forViewer(Album::withId(98880), 'viewer', $offset, $limit);
+                self::fail('Invalid pagination must be rejected');
+            } catch (BadAlbumException $exception) {
+                self::assertSame('Invalid favorites page', $exception->getMessage());
+            }
+        }
+        $this->expectException(BadAlbumException::class);
+        CollectionFavorites::forViewer(Album::withId(98881), 'viewer');
+    }
+
     public function testCollectionFavoritesRejectInaccessibleAndNonCollectionAlbums(): void {
         $_COOKIE = [];
         $this->expectException(AlbumException::class);
