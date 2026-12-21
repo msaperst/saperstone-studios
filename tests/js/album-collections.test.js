@@ -41,3 +41,102 @@ test('collection favorites grouping handles no favorites', () => {
     const {context} = createAlbumContext(scriptPath);
     assert.deepEqual(JSON.parse(JSON.stringify(context.groupCollectionFavorites([]))), []);
 });
+
+test('collection favorites load only current collection and expose empty state', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-favorites-btn').attr('data-collection-id', 27);
+    context.showCollectionFavorites();
+    const modal = environment.dialogs.at(-1);
+    modal.message();
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success', data: {images: [], hasMore: false}
+    });
+    modal.onshown();
+    assert.deepEqual(JSON.parse(JSON.stringify(environment.calls.get.at(-1))), {
+        url: '/api/get-collection-favorites.php', data: {collection: 27, offset: 0}
+    });
+    assert.equal(environment.element('#collection-favorites-status').text(),
+        'No favorites in this collection yet.');
+    assert.equal(environment.element('#collection-favorites-more').visible, false);
+});
+
+test('collection favorites report API errors and allow retry', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-favorites-btn').attr('data-collection-id', 27);
+    context.showCollectionFavorites();
+    const modal = environment.dialogs.at(-1);
+    modal.message();
+    environment.queueGet('/api/get-collection-favorites.php', {type: 'failure'});
+    modal.onshown();
+    assert.match(environment.element('#collection-favorites-status').text(), /Unable to load favorites/);
+});
+
+test('collection download preview shows only eligible photos, requires terms', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {total: 3, eligible: 2, groups: [
+            {albumId: 1, name: 'Ceremony', total: 2, eligible: 2},
+            {albumId: 2, name: 'Reception', total: 1, eligible: 0}
+        ]}
+    });
+    context.showCollectionDownloadDialog();
+    assert.equal(environment.calls.get.at(-1).url, '/api/get-collection-download-preview.php');
+    const modal = environment.dialogs.at(-1);
+    const body = modal.message();
+    assert.match(body.appended[0].text(), /2 of 3 photos/);
+    const dialog = environment.createDialog();
+    const button = environment.createButton();
+    modal.buttons[0].action.call(button, dialog);
+    assert.equal(environment.calls.post.length, 0);
+    assert.equal(environment.element('#collection-download-status').text(),
+        'Please accept the download terms.');
+});
+
+test('collection download starts private token download after accepting terms', () => {
+    const {context, environment, window} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {total: 1, eligible: 1, groups: []}
+    });
+    const navigations = [];
+    window.location = {assign: href => navigations.push(href)};
+    context.showCollectionDownloadDialog();
+    const config = environment.dialogs.at(-1);
+    config.message();
+    environment.element('#collection-download-terms').prop('checked', true);
+    const token = 'a'.repeat(64);
+    environment.queuePost('/api/prepare-collection-download.php', {
+        type: 'success', data: JSON.stringify({
+            url: '/api/download-collection-file.php?token=' + token
+        })
+    });
+    const dialog = environment.createDialog();
+    config.buttons[0].action.call(environment.createButton(), dialog);
+    assert.deepEqual(JSON.parse(JSON.stringify(environment.calls.post.at(-1))), {
+        url: '/api/prepare-collection-download.php', data: {collection: 27}
+    });
+    assert.deepEqual(navigations, ['/api/download-collection-file.php?token=' + token]);
+    assert.equal(dialog.closed, true);
+});
+
+test('collection download failures never navigate to an untrusted URL', () => {
+    const {context, environment, window} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {total: 1, eligible: 1, groups: []}
+    });
+    let navigations = 0;
+    window.location = {assign: () => { navigations++; }};
+    context.showCollectionDownloadDialog();
+    const config = environment.dialogs.at(-1);
+    config.message();
+    environment.element('#collection-download-terms').prop('checked', true);
+    environment.queuePost('/api/prepare-collection-download.php', {
+        type: 'success', data: JSON.stringify({url: 'https://example.com/unsafe.zip'})
+    });
+    config.buttons[0].action.call(environment.createButton(), environment.createDialog());
+    assert.equal(navigations, 0);
+    assert.match(environment.element('#collection-download-status').text(),
+        /Unexpected download response/);
+});
