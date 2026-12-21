@@ -63,13 +63,13 @@ class CollectionDownloadEligibilityUnitTest extends TestCase {
         )));
     }
 
-    public function testExistingGuestIdentifierGrantsStillWork(): void {
+    public function testGuestIpFavoriteIdentityDoesNotCreateDownloadPermission(): void {
         $grants = [['user' => '192.0.2.5', 'album' => '12', 'image' => '201']];
-        self::assertSame([201], array_map('intval', array_column(
-            CollectionDownloadEligibility::filter(
-                self::IMAGES, $grants, '192.0.2.5', false, false
-            ), 'id'
-        )));
+        // Download rights use account IDs or public user 0, unlike guest
+        // favorite identity which is IP-based.
+        self::assertSame([], CollectionDownloadEligibility::filter(
+            self::IMAGES, $grants, 0, false, false
+        ));
     }
 
     public function testArchiveNamesAreGroupedAndCollisionSafe(): void {
