@@ -701,6 +701,114 @@ class AlbumCollectionApiTest extends TestCase {
         ));
     }
 
+    public function testCollectionFavoritesApiAggregatesOnlyCurrentChildFavorites(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Bimah favorite', 1, '', '/albums/api-bimah/a.jpg', 400, 300, 1),
+                    (98862, 'Party favorite', 1, '', '/albums/api-party/b.jpg', 400, 300, 1)"
+        );
+        $photos = $this->sql->getRows(
+            'SELECT id, album FROM album_images WHERE album IN (98861, 98862) ORDER BY album'
+        );
+        foreach ($photos as $photo) {
+            $this->sql->executeStatement(
+                'INSERT INTO favorites (user, album, image) VALUES (?, ?, ?)',
+                ['1', $photo['album'], $photo['id']]
+            );
+        }
+        try {
+            $response = $this->http->request('GET', 'api/get-collection-favorites.php?collection=98860', [
+                'cookies' => $this->role('admin')
+            ]);
+            self::assertSame(200, $response->getStatusCode());
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame([98861, 98862], array_map('intval', array_column($data['images'], 'albumId')));
+            self::assertArrayNotHasKey('owner', $data['images'][0]);
+            self::assertArrayNotHasKey('code', $data['images'][0]);
+
+            $this->sql->executeStatement(
+                'DELETE FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98862'
+            );
+            $after = $this->http->request('GET', 'api/get-collection-favorites.php?collection=98860', [
+                'cookies' => $this->role('admin')
+            ]);
+            self::assertSame([98861], array_map('intval', array_column(
+                json_decode((string)$after->getBody(), true, 512, JSON_THROW_ON_ERROR)['images'],
+                'albumId'
+            )));
+        } finally {
+            $this->sql->executeStatement("DELETE FROM favorites WHERE user = '1' AND album IN (98861, 98862)");
+        }
+    }
+
+    public function testCollectionFavoritesAndDownloadPreviewValidateAccessAndMethods(): void {
+        foreach (['get-collection-favorites.php', 'get-collection-download-preview.php'] as $endpoint) {
+            $invalid = $this->http->request('GET', 'api/' . $endpoint . '?collection=98861', [
+                'cookies' => $this->role('admin'), 'http_errors' => false
+            ]);
+            self::assertSame(400, $invalid->getStatusCode(), $endpoint);
+            $guest = $this->http->request('GET', 'api/' . $endpoint . '?collection=98860', [
+                'http_errors' => false
+            ]);
+            self::assertSame(403, $guest->getStatusCode(), $endpoint);
+            $wrongMethod = $this->http->request('POST', 'api/' . $endpoint, [
+                'http_errors' => false
+            ]);
+            self::assertSame(405, $wrongMethod->getStatusCode(), $endpoint);
+        }
+    }
+
+    public function testCollectionDownloadPreviewHonorsMixedRightsWithoutExposingOriginalPaths(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Eligible', 1, '', '/albums/api-bimah/allowed.jpg', 400, 300, 1),
+                    (98862, 'Denied', 1, '', '/albums/api-party/denied.jpg', 400, 300, 1)"
+        );
+        $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('3', '98861', '*')"
+        );
+        try {
+            $response = $this->http->request('GET', 'api/get-collection-download-preview.php?collection=98860', [
+                'cookies' => $this->role('client')
+            ]);
+            self::assertSame(200, $response->getStatusCode());
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(2, $data['total']);
+            self::assertSame(1, $data['eligible']);
+            self::assertSame([1, 0], array_map('intval', array_column($data['groups'], 'eligible')));
+            self::assertStringNotContainsString('/albums/', (string)$response->getBody());
+            self::assertStringNotContainsString('download_rights', (string)$response->getBody());
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '3' AND album = '98861'"
+            );
+            $this->sql->executeStatement('DELETE FROM albums_for_users WHERE user = 3 AND album = 98860');
+        }
+    }
+
+    public function testCollectionDownloadPreparationDeniesRequestsWithoutRightsAndInvalidTokens(): void {
+        $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
+        try {
+            $denied = $this->http->request('POST', 'api/prepare-collection-download.php', [
+                'cookies' => $this->role('client'),
+                'form_params' => ['collection' => 98860], 'http_errors' => false
+            ]);
+            self::assertSame(400, $denied->getStatusCode());
+            $wrongMethod = $this->http->request('GET', 'api/prepare-collection-download.php', [
+                'http_errors' => false
+            ]);
+            self::assertSame(405, $wrongMethod->getStatusCode());
+            $unknown = $this->http->request('GET',
+                'api/download-collection-file.php?token=' . str_repeat('a', 64),
+                ['http_errors' => false]
+            );
+            self::assertSame(404, $unknown->getStatusCode());
+        } finally {
+            $this->sql->executeStatement('DELETE FROM albums_for_users WHERE user = 3 AND album = 98860');
+        }
+    }
+
     public function testSelectedCoverCanBeClearedWithoutDeletingAnyPhoto(): void {
         $this->sql->executeStatement(
             "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
