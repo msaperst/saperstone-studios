@@ -1,0 +1,128 @@
+<?php
+
+/**
+ * ZIP assembly outside the public document root. Only PHP can serve the
+ * resulting archive, after rechecking membership and download authorization.
+ */
+class CollectionDownloadArchive {
+    public const MAX_BYTES = 536870912; // 512 MiB
+    public const LIFETIME_SECONDS = 600;
+
+    public static function privateDirectory(): string {
+        $directory = dirname(__DIR__) . '/private-downloads';
+        if (!is_dir($directory) && !mkdir($directory, 0700) && !is_dir($directory)) {
+            throw new RuntimeException('Unable to prepare download directory');
+        }
+        if (is_link($directory)) {
+            throw new RuntimeException('Download directory cannot be a symlink');
+        }
+        return $directory;
+    }
+
+    public static function cleanupExpired(): void {
+        foreach (glob(self::privateDirectory() . '/*.zip') ?: [] as $file) {
+            if (is_file($file) && filemtime($file) < time() - self::LIFETIME_SECONDS) {
+                unlink($file);
+            }
+        }
+    }
+
+    /** Resolve only existing image files within the protected albums tree. */
+    public static function resolveSource(string $location): string {
+        if (!str_starts_with($location, '/albums/')
+            || str_contains($location, '..')
+            || str_contains($location, "\0")
+        ) {
+            throw new RuntimeException('Invalid image location');
+        }
+        $root = realpath(dirname(__DIR__) . '/public/albums');
+        if ($root === false) {
+            throw new RuntimeException('Album storage unavailable');
+        }
+        $relative = substr($location, strlen('/albums/'));
+        $normal = $root . '/' . $relative;
+        $full = dirname($normal) . '/full/' . basename($normal);
+        $source = realpath(is_file($full) ? $full : $normal);
+        if ($source === false || !str_starts_with($source, $root . '/')
+            || !is_file($source) || !is_readable($source)) {
+            throw new RuntimeException('Album image is missing');
+        }
+        return $source;
+    }
+
+    /** Create an archive with bounded input, no public URLs, and atomic publication. */
+    public static function build(array $eligible): string {
+        if ($eligible === [] || count($eligible) > CollectionDownloads::MAX_IMAGES) {
+            throw new RuntimeException('Invalid download selection');
+        }
+        $entries = [];
+        $bytes = 0;
+        foreach ($eligible as $image) {
+            $source = self::resolveSource((string)$image['location']);
+            $bytes += filesize($source);
+            if ($bytes > self::MAX_BYTES) {
+                throw new RuntimeException('Download is too large; download individual galleries');
+            }
+            $entries[] = [
+                'source' => $source,
+                'entry' => CollectionDownloadEligibility::archiveName(
+                    (string)$image['albumName'], $image
+                )
+            ];
+        }
+        self::cleanupExpired();
+        $path = self::privateDirectory() . '/' . bin2hex(random_bytes(24)) . '.zip';
+        self::createFromFiles($path, $entries);
+        return $path;
+    }
+
+    /**
+     * Internal archive publisher: validate every source before writing;
+     * failed or incomplete ZIP files are never made visible.
+     */
+    public static function createFromFiles(string $destination, array $entries): void {
+        if ($entries === []) {
+            throw new RuntimeException('Empty archive');
+        }
+        foreach ($entries as $entry) {
+            $name = $entry['entry'] ?? '';
+            if (!is_file($entry['source'] ?? '') || !is_readable($entry['source'])
+                || !is_string($name) || $name === '' || str_starts_with($name, '/')
+                || str_contains($name, '..') || str_contains($name, "\0")) {
+                throw new RuntimeException('Invalid archive entry');
+            }
+        }
+        $staging = dirname($destination) . '/.' . bin2hex(random_bytes(16)) . '.zip';
+        $zip = new ZipArchive();
+        if ($zip->open($staging, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+            throw new RuntimeException('Unable to create archive');
+        }
+        try {
+            foreach ($entries as $entry) {
+                if (!$zip->addFile($entry['source'], $entry['entry'])
+                    || !$zip->setCompressionName($entry['entry'], ZipArchive::CM_STORE)) {
+                    throw new RuntimeException('Unable to add archive image');
+                }
+            }
+            if (!$zip->close() || !is_file($staging)) {
+                throw new RuntimeException('Archive creation failed');
+            }
+            chmod($staging, 0600);
+            if (!rename($staging, $destination)) {
+                throw new RuntimeException('Unable to publish archive');
+            }
+        } catch (Throwable $exception) {
+            $zip->close();
+            if (is_file($staging)) {
+                unlink($staging);
+            }
+            throw $exception;
+        }
+    }
+
+    public static function remove(string $path): void {
+        if (dirname($path) === self::privateDirectory() && is_file($path)) {
+            unlink($path);
+        }
+    }
+}
