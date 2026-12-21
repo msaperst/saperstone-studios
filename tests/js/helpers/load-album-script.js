@@ -10,6 +10,10 @@ function loadAlbumScript(relativePath, globals = {}) {
         scripts.push(commonPath);
     }
 
+    if (relativePath === 'public/js/album-collections.js' ||
+        relativePath === 'public/js/album-init.js') {
+        scripts.push('public/js/sticky-breadcrumb.js');
+    }
     scripts.push(relativePath);
     return loadBrowserScripts(scripts, globals);
 }
