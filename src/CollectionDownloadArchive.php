@@ -110,6 +110,10 @@ class CollectionDownloadArchive {
             );
             $path = $directory . '/' . bin2hex(random_bytes(24)) . '.zip';
             self::createFromFiles($path, $entries);
+            // The same delayed cleanup mechanism used by standalone album
+            // downloads prevents abandoned one-use tokens from filling disk.
+            $cleanup = DownloadArchive::cleanupCommand($path, self::LIFETIME_SECONDS);
+            system('(' . $cleanup . ') > /dev/null 2>&1 &');
             return $path;
         } finally {
             flock($lock, LOCK_UN);
