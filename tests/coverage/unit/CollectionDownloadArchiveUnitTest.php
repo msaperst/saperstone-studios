@@ -81,14 +81,14 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
                 [['source' => $root . '/image.jpg', 'entry' => '../image.jpg']],
                 [['source' => $root . '/image.jpg', 'entry' => '/absolute.jpg']],
                 [['source' => $root . '/image.jpg', 'entry' => '']],
-                [['source' => $root . '/image.jpg', 'entry' => "safe/invalid\\0.jpg"]],
+                [['source' => $root . '/image.jpg', 'entry' => "safe/invalid\0.jpg"]],
                 [['source' => $root . '/missing.jpg', 'entry' => 'safe/1.jpg']]
             ] as $entries) {
                 $target = $root . '/invalid.zip';
                 try {
                     CollectionDownloadArchive::createFromFiles($target, $entries);
                     self::fail('Unsafe archive entry was accepted');
-                } catch (\\RuntimeException $exception) {
+                } catch (\RuntimeException $exception) {
                     self::assertFileDoesNotExist($target);
                 }
             }
@@ -122,11 +122,11 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
 
     public function testInvalidProtectedSourcePathsAreRejected(): void {
         foreach (['', '/etc/passwd', '/albums/../secrets.jpg',
-            '/albums/personal/../secret.jpg', "/albums/private/invalid\\0.jpg"] as $path) {
+            '/albums/personal/../secret.jpg', "/albums/private/invalid\0.jpg"] as $path) {
             try {
                 CollectionDownloadArchive::resolveSource($path);
                 self::fail('Invalid protected image location was allowed');
-            } catch (\\RuntimeException $exception) {
+            } catch (\RuntimeException $exception) {
                 self::assertNotSame('', $exception->getMessage());
             }
         }
@@ -140,7 +140,7 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
             try {
                 CollectionDownloadArchive::build($selection);
                 self::fail('Invalid archive selection accepted');
-            } catch (\\RuntimeException $exception) {
+            } catch (\RuntimeException $exception) {
                 self::assertSame('Invalid download selection', $exception->getMessage());
             }
         }
