@@ -23,7 +23,7 @@ class CollectionFavorites {
 
         $sql = new Sql();
         try {
-            return $sql->getRows(
+            $images = $sql->getRows(
                 'SELECT m.album_id AS albumId, a.name AS albumName,
                         ai.id AS imageId, ai.sequence, ai.location, ai.title
                  FROM album_collection_memberships m
@@ -35,6 +35,21 @@ class CollectionFavorites {
                  LIMIT ?, ?',
                 [$collection->getId(), $viewerIdentifier, $offset, $limit]
             );
+            $root = dirname(__DIR__) . '/public';
+            foreach ($images as &$image) {
+                $original = (string)$image['location'];
+                $image['thumbnail'] = $original;
+                if (!str_starts_with($original, '/albums/') || str_contains($original, '..')) {
+                    continue;
+                }
+                $folder = dirname($original);
+                $thumb = $folder . '/thumbs/400/' . basename($original);
+                if (is_file($root . $thumb) && filesize($root . $thumb) > 0) {
+                    $image['thumbnail'] = $thumb;
+                }
+            }
+            unset($image);
+            return $images;
         } finally {
             $sql->disconnect();
         }
