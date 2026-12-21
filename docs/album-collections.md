@@ -104,9 +104,15 @@ serving the ZIP. After a permission change, the user must prepare a new ZIP.
 Albums are grouped in the archive; identically named galleries have distinct
 folders and all filenames include their image IDs.
 
-Archive generation is deliberately bounded: 1000 active images per collection,
-512 MiB per archive, at most eight pending archives and 1 GiB of queued ZIP
-content globally. Larger collections must be downloaded gallery by gallery.
+Archive generation is deliberately bounded: no more than 1000 **eligible**
+images per download and 512 MiB per archive, at most eight pending archives
+and 1 GiB of queued ZIP content globally. A collection may contain 10,000+
+images: the preview still reports totals and per-album eligibility without
+fetching all original file paths. Only an archive that fits the limit is
+prepared. When too many images are eligible, the visitor must download
+individual galleries; a large view-only collection remains fully browsable.
+The favorite dialog loads 24 records per request, prefers existing protected
+400px thumbnails, and uses the composite index on active album images.
 Private archives expire after 10 minutes, are removed after successful
 delivery, and use the existing delayed-cleanup shell mechanism to prevent
 abandoned downloads from accumulating. The site uses ZIP stored entries to
