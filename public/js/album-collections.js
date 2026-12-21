@@ -12,25 +12,7 @@ function initCollectionCovers() {
 $(document).ready(initCollectionCovers);
 
 function initCollectionStickyBreadcrumb() {
-    const view = $(window);
-    const breadcrumb = $('.breadcrumb');
-    const initialTop = breadcrumb.offset().top;
-    const logo1 = $('#nav-logo-link-1');
-    const logo2 = $('#nav-logo-link-2');
-    view.on('scroll resize', function () {
-        const navbarBottom = $('.navbar-fixed-top').outerHeight();
-        const top = Math.max(80, navbarBottom);
-        if (view.scrollTop() > initialTop - top) {
-            breadcrumb.addClass('breadcrumb-fixed').css('top', top + 'px');
-            breadcrumb.css('width', $('.page-header').width() + 'px');
-            logo1.hide();
-            logo2.hide();
-        } else {
-            breadcrumb.removeClass('breadcrumb-fixed').css('top', '').css('width', '');
-            logo1.show();
-            logo2.show();
-        }
-    });
+    initStickyBreadcrumb();
 }
 $(document).ready(initCollectionStickyBreadcrumb);
 
