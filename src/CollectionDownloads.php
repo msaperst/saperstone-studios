@@ -29,7 +29,7 @@ class CollectionDownloads {
         try {
             $rows = $sql->getRows(
                 'SELECT ai.id, ai.album, ai.location, ai.sequence,
-                        a.owner, a.name AS albumName
+                        a.owner, a.name AS albumName, a.location AS albumLocation
                  FROM album_collection_memberships m
                  JOIN albums a ON a.id = m.album_id
                  JOIN album_images ai ON ai.album = a.id
