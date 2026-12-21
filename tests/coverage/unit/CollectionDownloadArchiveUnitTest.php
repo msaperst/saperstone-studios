@@ -1,0 +1,46 @@
+<?php
+
+namespace coverage\unit;
+
+use CollectionDownloadArchive;
+use PHPUnit\Framework\TestCase;
+use ZipArchive;
+
+require_once dirname(__DIR__, 3) . '/src/autoloader.php';
+
+class CollectionDownloadArchiveUnitTest extends TestCase {
+    public function testArchiveRetainsSeparateAlbumFoldersAndOriginalBytes(): void {
+        $root = sys_get_temp_dir() . '/collection-archive-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        file_put_contents($root . '/first.jpg', 'first original');
+        file_put_contents($root . '/second.jpg', 'second original');
+        try {
+            $archive = $root . '/collection.zip';
+            CollectionDownloadArchive::createFromFiles($archive, [
+                ['source' => $root . '/first.jpg', 'entry' => 'Ceremony/101-IMG_001.jpg'],
+                ['source' => $root . '/second.jpg', 'entry' => 'Reception/201-IMG_001.jpg']
+            ]);
+            $reader = new ZipArchive();
+            self::assertTrue($reader->open($archive) === true);
+            self::assertSame('first original', $reader->getFromName('Ceremony/101-IMG_001.jpg'));
+            self::assertSame('second original', $reader->getFromName('Reception/201-IMG_001.jpg'));
+            self::assertSame(2, $reader->numFiles);
+            $reader->close();
+        } finally {
+            foreach (glob($root . '/*') ?: [] as $path) unlink($path);
+            rmdir($root);
+        }
+    }
+
+    public function testMissingSourceNeverPublishesIncompleteArchive(): void {
+        $path = sys_get_temp_dir() . '/collection-missing-' . bin2hex(random_bytes(8)) . '.zip';
+        try {
+            $this->expectException(\RuntimeException::class);
+            CollectionDownloadArchive::createFromFiles($path, [
+                ['source' => '/nonexistent/image.jpg', 'entry' => 'Album/1-image.jpg']
+            ]);
+        } finally {
+            self::assertFileDoesNotExist($path);
+        }
+    }
+}
