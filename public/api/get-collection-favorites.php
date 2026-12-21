@@ -13,11 +13,11 @@ try {
         $collection,
         (string)User::fromSystem()->getIdentifier(),
         $offset,
-        60
+        24
     );
     header('Content-Type: application/json');
     header('Cache-Control: private, no-store');
-    echo json_encode(['images' => $items, 'hasMore' => count($items) === 60]);
+    echo json_encode(['images' => $items, 'hasMore' => count($items) === 24]);
 } catch (BadAlbumException $exception) {
     http_response_code(400);
     echo json_encode(['error' => $exception->getMessage()]);
