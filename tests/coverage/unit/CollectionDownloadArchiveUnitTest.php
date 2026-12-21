@@ -43,6 +43,22 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
         ]);
     }
 
+    public function testArchiveCapacityEnforcesGlobalDiskAndConcurrencyLimits(): void {
+        CollectionDownloadArchive::assertCapacity(0, 0, 4 * 1024 * 1024 * 1024);
+        foreach ([
+            [8, 0, 4 * 1024 * 1024 * 1024],
+            [0, 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024],
+            [0, 0, 100]
+        ] as $limits) {
+            try {
+                CollectionDownloadArchive::assertCapacity(...$limits);
+                self::fail('Expected capacity limit rejection');
+            } catch (\RuntimeException $exception) {
+                self::assertSame('Download storage is busy. Please try again later.', $exception->getMessage());
+            }
+        }
+    }
+
     public function testMissingSourceNeverPublishesIncompleteArchive(): void {
         $path = sys_get_temp_dir() . '/collection-missing-' . bin2hex(random_bytes(8)) . '.zip';
         try {
