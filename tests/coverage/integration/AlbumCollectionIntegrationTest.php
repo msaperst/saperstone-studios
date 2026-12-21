@@ -141,6 +141,18 @@ class AlbumCollectionIntegrationTest extends TestCase {
         }
     }
 
+    public function testLargeCollectionPreviewCountsAllImagesWithoutRejectingView(): void {
+        // A large collection can have far more images than a single ZIP permits.
+        // A view-only guest must still get a useful, cheap eligibility summary.
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $this->sql->executeStatement('UPDATE albums SET images = 11000 WHERE id = 98881');
+        $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
+        self::assertSame(1, $preview['total']); // Count the actual active images, not cached album totals.
+        self::assertSame(0, $preview['eligibleCount']);
+        self::assertSame([], $preview['eligible']);
+        self::assertFalse($preview['overLimit']);
+    }
+
     public function testCollectionCodeAloneNeverGrantsDownloadRights(): void {
         $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
         $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
