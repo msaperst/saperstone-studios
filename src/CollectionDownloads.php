@@ -48,7 +48,7 @@ class CollectionDownloads {
             $eligible = CollectionDownloadEligibility::filter(
                 $rows,
                 $grants,
-                (int)$viewer->getId(),
+                (string)$viewer->getIdentifier(),
                 $viewer->isAdmin(),
                 $viewer->isUploader()
             );
