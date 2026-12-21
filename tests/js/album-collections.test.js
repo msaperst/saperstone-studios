@@ -159,3 +159,94 @@ test('large collection preview remains available but never attempts an oversized
     assert.equal(environment.calls.post.length, 0);
     assert.match(environment.element('#collection-download-status').text(), /individual galleries/);
 });
+
+test('favorites malformed response reports a recoverable error', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-favorites-btn').attr('data-collection-id', 27);
+    context.showCollectionFavorites();
+    const modal = environment.dialogs.at(-1);
+    modal.message();
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success', data: {unexpected: true}
+    });
+    modal.onshown();
+    assert.equal(environment.element('#collection-favorites-status').text(),
+        'Unable to read favorites.');
+    assert.equal(environment.element('#collection-favorites-more').prop('disabled'), false);
+});
+
+test('favorites use protected background cards, not public image src, and paginate', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-favorites-btn').attr('data-collection-id', 27);
+    context.showCollectionFavorites();
+    const modal = environment.dialogs.at(-1);
+    modal.message();
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success', data: {hasMore: true, images: [{
+            albumId: 12, albumName: 'Party', imageId: 451, sequence: 4,
+            title: 'A favorite', thumbnail: '/albums/party/thumbs/400/451.jpg'
+        }]}
+    });
+    modal.onshown();
+    assert.equal(environment.element('#collection-favorites-status').text(), '1 favorites shown');
+    assert.equal(environment.element('#collection-favorites-more').visible, true);
+    assert.equal(environment.calls.get[0].data.offset, 0);
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success', data: {hasMore: false, images: []}
+    });
+    environment.element('#collection-favorites-more').trigger('click');
+    assert.equal(environment.calls.get[1].data.offset, 1);
+    assert.equal(environment.element('#collection-favorites-more').visible, false);
+});
+
+test('collection download preview rejects malformed and failed responses without preparing archive', () => {
+    for (const payload of [{type: 'success', data: {eligible: 4}},
+        {type: 'failure', xhr: {responseText: 'Server unavailable'}}]) {
+        const {context, environment} = createAlbumContext(scriptPath);
+        environment.element('#collection-download-btn').attr('data-collection-id', 27);
+        environment.queueGet('/api/get-collection-download-preview.php', payload);
+        context.showCollectionDownloadDialog();
+        assert.match(environment.alerts.at(-1), /Unable to check available downloads/);
+        assert.equal(environment.calls.post.length, 0);
+    }
+});
+
+test('collection download failure shows server error, reenables buttons, and never navigates', () => {
+    const {context, environment, window} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {total: 2, eligible: 1, groups: []}
+    });
+    let navigations = 0;
+    window.location = {assign: () => { navigations++; }};
+    context.showCollectionDownloadDialog();
+    const config = environment.dialogs.at(-1);
+    config.message();
+    environment.element('#collection-download-terms').prop('checked', true);
+    environment.queuePost('/api/prepare-collection-download.php', {
+        type: 'failure', xhr: {responseText: JSON.stringify({error: 'Storage is busy'})}
+    });
+    const button = environment.createButton();
+    const dialog = environment.createDialog();
+    config.buttons[0].action.call(button, dialog);
+    assert.equal(environment.element('#collection-download-status').text(), 'Storage is busy');
+    assert.equal(button.spinCount, 1);
+    assert.equal(button.stopSpinCount, 1);
+    assert.equal(dialog.buttonsEnabled, true);
+    assert.equal(navigations, 0);
+});
+
+test('collection download with no eligible photos does not submit even with accepted terms', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {total: 55, eligible: 0, groups: []}
+    });
+    context.showCollectionDownloadDialog();
+    const dialog = environment.dialogs.at(-1);
+    dialog.message();
+    environment.element('#collection-download-terms').prop('checked', true);
+    dialog.buttons[0].action.call(environment.createButton(), environment.createDialog());
+    assert.equal(environment.calls.post.length, 0);
+    assert.match(environment.element('#collection-download-status').text(), /No photographs/);
+});
