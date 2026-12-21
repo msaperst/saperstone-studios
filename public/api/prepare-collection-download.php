@@ -19,6 +19,11 @@ try {
     $collection = Album::withId($api->retrievePostInt('collection', 'Collection id'));
     $viewer = User::fromSystem();
     $snapshot = CollectionDownloads::preview($collection, $viewer);
+    if ($snapshot['overLimit']) {
+        http_response_code(413);
+        echo json_encode(['error' => 'Too many eligible images for one download. Download galleries individually.']);
+        exit();
+    }
     if ($snapshot['eligible'] === []) {
         http_response_code(400);
         echo json_encode(['error' => 'No photos in this collection are available for download']);
