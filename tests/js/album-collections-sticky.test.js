@@ -12,7 +12,7 @@ test('collection breadcrumb sticks below navbar and restores on scroll up', () =
     const window = {};
     const scroll = env.element('[object Object]');
     scroll.scrollTop = () => 100;
-    loadBrowserScripts(['public/js/sticky-breadcrumb.js', 'public/js/album-collections.js'], {
+    loadBrowserScripts(['public/js/sticky-breadcrumb.js', 'public/js/download-terms.js', 'public/js/album-collections.js'], {
         $: env.$, document: env.document, window, Math
     });
     env.runReady();
