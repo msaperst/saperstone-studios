@@ -513,6 +513,7 @@ if ($user->isAdmin() && sizeof($notification_emails) > 0) {
 ?>
 
 <!-- Gallery JavaScript -->
+<script src="<?php echo Strings::assetUrl('/js/download-terms.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/album.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/albums-common.js'); ?>"></script>
 <?php
