@@ -41,14 +41,18 @@ class CollectionDownloads {
             if (count($rows) > self::MAX_IMAGES) {
                 throw new BadAlbumException('Collection exceeds the download limit; download galleries separately');
             }
+            // Match the actual standalone ZIP contract: account ID grants
+            // when logged in, or public user-0 grants for guests. Guest
+            // favorites still use the separate IP-based identifier.
+            $grantUserId = $viewer->isLoggedIn() ? (string)$viewer->getId() : '0';
             $grants = $sql->getRows(
                 "SELECT user, album, image FROM download_rights WHERE user = ? OR user = '0'",
-                [$viewer->getIdentifier()]
+                [$grantUserId]
             );
             $eligible = CollectionDownloadEligibility::filter(
                 $rows,
                 $grants,
-                (string)$viewer->getIdentifier(),
+                $grantUserId,
                 $viewer->isAdmin(),
                 $viewer->isUploader()
             );
