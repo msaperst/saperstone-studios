@@ -54,6 +54,15 @@ class CollectionDownloadEligibilityUnitTest extends TestCase {
         )));
     }
 
+    public function testExistingGuestIdentifierGrantsStillWork(): void {
+        $grants = [['user' => '192.0.2.5', 'album' => '12', 'image' => '201']];
+        self::assertSame([201], array_map('intval', array_column(
+            CollectionDownloadEligibility::filter(
+                self::IMAGES, $grants, '192.0.2.5', false, false
+            ), 'id'
+        )));
+    }
+
     public function testArchiveNamesAreGroupedAndCollisionSafe(): void {
         self::assertSame('Ceremony/101-IMG_001.jpg',
             CollectionDownloadEligibility::archiveName('Ceremony', self::IMAGES[0]));
