@@ -32,6 +32,17 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
         }
     }
 
+    public function testArchiveRejectsImagePathsOutsideTheirOwningAlbum(): void {
+        $this->expectException(\RuntimeException::class);
+        CollectionDownloadArchive::build([
+            [
+                'id' => 101, 'album' => 11, 'albumName' => 'Ceremony',
+                'albumLocation' => 'ceremony',
+                'location' => '/albums/someone-else/secret.jpg'
+            ]
+        ]);
+    }
+
     public function testMissingSourceNeverPublishesIncompleteArchive(): void {
         $path = sys_get_temp_dir() . '/collection-missing-' . bin2hex(random_bytes(8)) . '.zip';
         try {
