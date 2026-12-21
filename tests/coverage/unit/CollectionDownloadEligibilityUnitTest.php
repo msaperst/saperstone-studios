@@ -72,6 +72,20 @@ class CollectionDownloadEligibilityUnitTest extends TestCase {
         ));
     }
 
+    public function testIdenticallyNamedAlbumsGetDifferentArchiveFolders(): void {
+        $images = [
+            ['album' => 11, 'albumName' => 'Ceremony'],
+            ['album' => 11, 'albumName' => 'Ceremony'],
+            ['album' => 12, 'albumName' => 'Ceremony'],
+            ['album' => 13, 'albumName' => 'Reception']
+        ];
+        self::assertSame([
+            11 => 'Ceremony-11',
+            12 => 'Ceremony-12',
+            13 => 'Reception'
+        ], CollectionDownloadEligibility::folderNames($images));
+    }
+
     public function testArchiveNamesAreGroupedAndCollisionSafe(): void {
         self::assertSame('Ceremony/101-IMG_001.jpg',
             CollectionDownloadEligibility::archiveName('Ceremony', self::IMAGES[0]));
