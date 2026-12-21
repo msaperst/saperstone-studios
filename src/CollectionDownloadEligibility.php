@@ -40,14 +40,37 @@ class CollectionDownloadEligibility {
         return $allowed;
     }
 
-    /** A normalized, flat filename in a grouping folder; no path traversal. */
-    public static function archiveName(string $albumName, array $image): string {
+    /** Namespaced folder labels when galleries happen to share the same name. */
+    public static function folderNames(array $images): array {
+        $folders = [];
+        $counts = [];
+        foreach ($images as $image) {
+            $id = (int)$image['album'];
+            if (isset($folders[$id])) {
+                continue;
+            }
+            $folder = self::safeFolder((string)$image['albumName']);
+            $folders[$id] = $folder;
+            $key = strtolower($folder);
+            $counts[$key] = ($counts[$key] ?? 0) + 1;
+        }
+        foreach ($folders as $id => $folder) {
+            if ($counts[strtolower($folder)] > 1) {
+                $folders[$id] = substr($folder, 0, 80) . '-' . $id;
+            }
+        }
+        return $folders;
+    }
+
+    private static function safeFolder(string $albumName): string {
         $folder = basename(str_replace('\\', '/', $albumName));
         $folder = trim((string)preg_replace('/[^A-Za-z0-9 _.\-]/', '_', $folder), '. ');
-        if ($folder === '') {
-            $folder = 'Album';
-        }
-        $folder = substr($folder, 0, 90);
+        return $folder === '' ? 'Album' : substr($folder, 0, 90);
+    }
+
+    /** A normalized, flat filename in a grouping folder; no path traversal. */
+    public static function archiveName(string $albumName, array $image): string {
+        $folder = self::safeFolder($albumName);
         $filename = basename(str_replace('\\', '/', (string)$image['location']));
         $filename = trim((string)preg_replace('/[^A-Za-z0-9 _.\-]/', '_', $filename), '. ');
         if ($filename === '') {
