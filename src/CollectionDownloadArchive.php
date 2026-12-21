@@ -8,6 +8,17 @@ class CollectionDownloadArchive {
     public const MAX_BYTES = 536870912; // 512 MiB
     public const LIFETIME_SECONDS = 600;
 
+    public const MAX_PENDING_ARCHIVES = 8;
+    public const MAX_PENDING_BYTES = 1073741824; // 1 GiB
+
+    public static function assertCapacity(int $archives, int $bytes, int|float $freeBytes): void {
+        if ($archives >= self::MAX_PENDING_ARCHIVES
+            || $bytes >= self::MAX_PENDING_BYTES
+            || $freeBytes < self::MAX_BYTES * 2) {
+            throw new RuntimeException('Download storage is busy. Please try again later.');
+        }
+    }
+
     public static function privateDirectory(): string {
         $directory = dirname(__DIR__) . '/private-downloads';
         if (!is_dir($directory) && !mkdir($directory, 0700) && !is_dir($directory)) {
@@ -20,7 +31,11 @@ class CollectionDownloadArchive {
     }
 
     public static function cleanupExpired(): void {
-        foreach (glob(self::privateDirectory() . '/*.zip') ?: [] as $file) {
+        $directory = self::privateDirectory();
+        foreach (array_merge(
+            glob($directory . '/*.zip') ?: [],
+            glob($directory . '/.*.zip') ?: []
+        ) as $file) {
             if (is_file($file) && filemtime($file) < time() - self::LIFETIME_SECONDS) {
                 unlink($file);
             }
@@ -76,10 +91,30 @@ class CollectionDownloadArchive {
                 )
             ];
         }
-        self::cleanupExpired();
-        $path = self::privateDirectory() . '/' . bin2hex(random_bytes(24)) . '.zip';
-        self::createFromFiles($path, $entries);
-        return $path;
+        $directory = self::privateDirectory();
+        $lock = fopen($directory . '/.download-lock', 'c');
+        if ($lock === false) {
+            throw new RuntimeException('Unable to lock download storage');
+        }
+        try {
+            if (!flock($lock, LOCK_EX | LOCK_NB)) {
+                throw new RuntimeException('Download storage is busy. Please try again later.');
+            }
+            self::cleanupExpired();
+            $archives = glob($directory . '/*.zip') ?: [];
+            $pendingBytes = array_sum(array_map('filesize', $archives));
+            self::assertCapacity(
+                count($archives),
+                $pendingBytes,
+                disk_free_space($directory)
+            );
+            $path = $directory . '/' . bin2hex(random_bytes(24)) . '.zip';
+            self::createFromFiles($path, $entries);
+            return $path;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
     }
 
     /**
