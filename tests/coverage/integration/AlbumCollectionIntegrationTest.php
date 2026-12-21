@@ -153,6 +153,37 @@ class AlbumCollectionIntegrationTest extends TestCase {
         self::assertFalse($preview['overLimit']);
     }
 
+    public function testOverThousandImagesStillShowSummaryButDisableOversizedArchive(): void {
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $values = [];
+        for ($i = 0; $i < 1001; ++$i) {
+            $values[] = "(98882, 'Large gallery', " . $i .
+                ", '', '/albums/test-party/photo" . $i . ".jpg', 400, 300, 1)";
+        }
+        $this->sql->executeStatement(
+            'INSERT INTO album_images (album, title, sequence, caption, location, width, height, active) VALUES ' .
+            implode(', ', $values)
+        );
+        $collection = Album::withId(98880);
+        $viewOnly = CollectionDownloads::preview($collection, User::fromSystem());
+        self::assertSame(1002, $viewOnly['total']);
+        self::assertSame(0, $viewOnly['eligibleCount']);
+        self::assertFalse($viewOnly['overLimit']);
+
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('0', '98882', '*')"
+        );
+        try {
+            $permitted = CollectionDownloads::preview($collection, User::fromSystem());
+            self::assertSame(1002, $permitted['total']);
+            self::assertSame(1001, $permitted['eligibleCount']);
+            self::assertTrue($permitted['overLimit']);
+            self::assertSame([], $permitted['eligible']);
+        } finally {
+            $this->sql->executeStatement("DELETE FROM download_rights WHERE user = '0' AND album = '98882'");
+        }
+    }
+
     public function testCollectionCodeAloneNeverGrantsDownloadRights(): void {
         $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
         $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
