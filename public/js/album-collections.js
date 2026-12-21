@@ -158,9 +158,10 @@ function showCollectionDownloadDialog() {
                     });
                     holder.append(groups);
                     holder.append($('<p>').text('Photos without download rights will not be included.'));
+                    holder.append($('<p>').addClass('collection-download-terms-text').html(downloadTermsMessage()));
                     holder.append($('<label>').append($('<input>').attr({
                         id: 'collection-download-terms', type: 'checkbox'
-                    })).append($('<span>').text(' I agree to the photography download terms for personal use only.')));
+                    })).append($('<span>').text(' I agree to the photography download terms.')));
                     holder.append($('<p>').attr('id', 'collection-download-status')
                         .attr('role', 'status').addClass('help-block'));
                     return holder;
@@ -169,6 +170,10 @@ function showCollectionDownloadDialog() {
                     label: 'Download permitted photos',
                     cssClass: 'btn-success',
                     action: function (dialog) {
+                        if (preview.eligible === 0) {
+                            $('#collection-download-status').text('No photographs are available to download.');
+                            return;
+                        }
                         if (!$('#collection-download-terms').prop('checked')) {
                             $('#collection-download-status').text('Please accept the download terms.');
                             return;
@@ -207,7 +212,6 @@ function showCollectionDownloadDialog() {
                 onshown: function () {
                     if (preview.eligible === 0) {
                         $('#collection-download-status').text('No photographs are available to download.');
-                        this.getModalFooter().find('.btn-success').prop('disabled', true);
                     }
                 }
             });
