@@ -33,3 +33,18 @@ function initCollectionStickyBreadcrumb() {
     });
 }
 $(document).ready(initCollectionStickyBreadcrumb);
+
+function groupCollectionFavorites(images) {
+    const groups = [];
+    const byAlbum = new Map();
+    images.forEach(image => {
+        const albumId = Number(image.albumId);
+        if (!byAlbum.has(albumId)) {
+            const group = {albumId, name: image.albumName, images: []};
+            byAlbum.set(albumId, group);
+            groups.push(group);
+        }
+        byAlbum.get(albumId).images.push(image);
+    });
+    return groups;
+}
