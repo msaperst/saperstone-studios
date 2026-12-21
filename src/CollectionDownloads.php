@@ -7,6 +7,16 @@
 class CollectionDownloads {
     public const MAX_IMAGES = 1000;
 
+    /** Bind an archive to its original albums, images, and file locations. */
+    public static function fingerprint(array $images): string {
+        return hash('sha256', json_encode(array_map(
+            static fn(array $image): array => [
+                (int)$image['album'], (int)$image['id'], (string)$image['location']
+            ],
+            $images
+        ), JSON_THROW_ON_ERROR));
+    }
+
     public static function preview(Album $collection, User $viewer): array {
         if (!$collection->isCollection()) {
             throw new BadAlbumException('Album is not a collection');
