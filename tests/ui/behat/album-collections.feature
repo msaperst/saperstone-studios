@@ -259,3 +259,14 @@ Feature: Organizational parent and child albums
     And I search for album "EVENT99999"
     And I open the collection Download All dialog
     Then the collection download dialog reports 0 of 16 photos permitted
+
+  Scenario: Oversized collection offers a preview without generating a ZIP
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And album 99999 exists with 0 images
+    And a collection named "Mitzvah" exists
+    And album 99999 belongs to that collection
+    And album 99999 contains 1001 metadata-only photos
+    When I am on the "user/collection.php?collection=98875" page
+    And I open the collection Download All dialog
+    Then the collection download dialog reports 1001 of 1001 photos permitted
