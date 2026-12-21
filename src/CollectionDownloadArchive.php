@@ -72,6 +72,7 @@ class CollectionDownloadArchive {
         }
         $entries = [];
         $bytes = 0;
+        $folders = CollectionDownloadEligibility::folderNames($eligible);
         foreach ($eligible as $image) {
             $albumFolder = trim(str_replace('\\', '/', (string)($image['albumLocation'] ?? '')), '/');
             $location = (string)$image['location'];
@@ -87,7 +88,7 @@ class CollectionDownloadArchive {
             $entries[] = [
                 'source' => $source,
                 'entry' => CollectionDownloadEligibility::archiveName(
-                    (string)$image['albumName'], $image
+                    $folders[(int)$image['album']], $image
                 )
             ];
         }
