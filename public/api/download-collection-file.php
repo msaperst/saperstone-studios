@@ -48,7 +48,6 @@ try {
     if ($name === '') {
         $name = 'Collection';
     }
-    $removeToken = $item;
     unset($_SESSION['collection_download_tokens'][$token]);
     session_write_close();
 
@@ -62,7 +61,11 @@ try {
     if ($stream !== false) {
         try {
             while (!feof($stream)) {
-                echo fread($stream, 1024 * 1024);
+                $chunk = fread($stream, 1024 * 1024);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                echo $chunk;
                 flush();
             }
         } finally {
