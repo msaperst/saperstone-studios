@@ -44,6 +44,13 @@ $date = $collection->getDataArray()['date'];
                 <li><a href="/">Home</a></li>
                 <?php if ($user->isLoggedIn()) { ?><li><a href="index.php">Albums</a></li><?php } ?>
                 <li class="active" id="collection-breadcrumb-name"><?php echo $collectionName; ?></li>
+                <li class="no-before pull-right">
+                    <button id="collection-favorites-btn" type="button" class="btn btn-xs btn-default"
+                            data-collection-id="<?php echo (int)$collection->getId(); ?>"
+                            title="View favorites across this collection">
+                        <em class="fa fa-heart" aria-hidden="true"></em> Favorites
+                    </button>
+                </li>
                 <?php if ($user->isAdmin()) { ?>
                     <li class="no-before pull-right">
                         <button id="edit-collection-btn" type="button"
