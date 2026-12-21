@@ -84,9 +84,9 @@ function showCollectionFavorites() {
                             const thumb = $('<span>').addClass('collection-favorite-cover')
                                 .attr('role', 'img')
                                 .attr('aria-label', image.title || 'Favorite photo');
-                            if (image.location) {
-                                // The normal album viewer uses the protected derivative as a CSS background.
-                                const safeUrl = String(image.location).replace(/[\\"\r\n]/g, '');
+                            if (image.thumbnail || image.location) {
+                                // Prefer the protected 400px derivative, as in album galleries.
+                                const safeUrl = String(image.thumbnail || image.location).replace(/[\\"\r\n]/g, '');
                                 thumb.css('background-image', 'url("' + safeUrl + '")');
                             }
                             link.append(thumb).append($('<span>').text(image.title || ('Photo ' + image.sequence)));
