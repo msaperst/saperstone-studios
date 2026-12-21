@@ -71,4 +71,79 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
             self::assertFileDoesNotExist($path);
         }
     }
+    public function testArchiveValidationRejectsUnsafeNamesEmptySelectionAndMissingFiles(): void {
+        $root = sys_get_temp_dir() . '/collection-invalid-' . bin2hex(random_bytes(8));
+        mkdir($root);
+        file_put_contents($root . '/image.jpg', 'image');
+        try {
+            foreach ([
+                [],
+                [['source' => $root . '/image.jpg', 'entry' => '../image.jpg']],
+                [['source' => $root . '/image.jpg', 'entry' => '/absolute.jpg']],
+                [['source' => $root . '/image.jpg', 'entry' => '']],
+                [['source' => $root . '/image.jpg', 'entry' => "safe/invalid\\0.jpg"]],
+                [['source' => $root . '/missing.jpg', 'entry' => 'safe/1.jpg']]
+            ] as $entries) {
+                $target = $root . '/invalid.zip';
+                try {
+                    CollectionDownloadArchive::createFromFiles($target, $entries);
+                    self::fail('Unsafe archive entry was accepted');
+                } catch (\\RuntimeException $exception) {
+                    self::assertFileDoesNotExist($target);
+                }
+            }
+        } finally {
+            unlink($root . '/image.jpg');
+            rmdir($root);
+        }
+    }
+
+    public function testExpiredArchiveCleanupRetainsRecentFiles(): void {
+        $directory = CollectionDownloadArchive::privateDirectory();
+        $old = $directory . '/' . bin2hex(random_bytes(12)) . '.zip';
+        $recent = $directory . '/' . bin2hex(random_bytes(12)) . '.zip';
+        $staging = $directory . '/.' . bin2hex(random_bytes(12)) . '.zip';
+        foreach ([$old, $recent, $staging] as $path) {
+            file_put_contents($path, 'dummy');
+        }
+        try {
+            touch($old, time() - CollectionDownloadArchive::LIFETIME_SECONDS - 20);
+            touch($staging, time() - CollectionDownloadArchive::LIFETIME_SECONDS - 20);
+            CollectionDownloadArchive::cleanupExpired();
+            self::assertFileDoesNotExist($old);
+            self::assertFileDoesNotExist($staging);
+            self::assertFileExists($recent);
+        } finally {
+            foreach ([$old, $recent, $staging] as $path) {
+                if (is_file($path)) unlink($path);
+            }
+        }
+    }
+
+    public function testInvalidProtectedSourcePathsAreRejected(): void {
+        foreach (['', '/etc/passwd', '/albums/../secrets.jpg',
+            '/albums/personal/../secret.jpg', "/albums/private/invalid\\0.jpg"] as $path) {
+            try {
+                CollectionDownloadArchive::resolveSource($path);
+                self::fail('Invalid protected image location was allowed');
+            } catch (\\RuntimeException $exception) {
+                self::assertNotSame('', $exception->getMessage());
+            }
+        }
+    }
+
+    public function testBuildRejectsEmptyAndExcessivelyLargeSelectionsBeforeIO(): void {
+        foreach ([[], array_fill(0, CollectionDownloads::MAX_IMAGES + 1, [
+            'id' => 1, 'album' => 1, 'albumName' => 'Album',
+            'albumLocation' => 'album', 'location' => '/albums/album/test.jpg'
+        ])] as $selection) {
+            try {
+                CollectionDownloadArchive::build($selection);
+                self::fail('Invalid archive selection accepted');
+            } catch (\\RuntimeException $exception) {
+                self::assertSame('Invalid download selection', $exception->getMessage());
+            }
+        }
+    }
+
 }
