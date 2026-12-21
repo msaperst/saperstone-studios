@@ -48,7 +48,8 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
         foreach ([
             [8, 0, 4 * 1024 * 1024 * 1024],
             [0, 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024],
-            [0, 0, 100]
+            [0, 0, 100],
+            [0, 950 * 1024 * 1024, 4 * 1024 * 1024 * 1024, 100 * 1024 * 1024]
         ] as $limits) {
             try {
                 CollectionDownloadArchive::assertCapacity(...$limits);
