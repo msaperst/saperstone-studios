@@ -40,7 +40,7 @@ $date = $collection->getDataArray()['date'];
                 <span id="collection-page-name"><?php echo $collectionName; ?></span>
                 <small id="collection-page-description"<?php echo $description === '' ? ' class="hidden"' : ''; ?>><?php echo $description; ?></small>
             </h1>
-            <ol class="breadcrumb">
+            <ol class="breadcrumb collection-breadcrumb">
                 <li><a href="/">Home</a></li>
                 <?php if ($user->isLoggedIn()) { ?><li><a href="index.php">Albums</a></li><?php } ?>
                 <li class="active" id="collection-breadcrumb-name"><?php echo $collectionName; ?></li>
