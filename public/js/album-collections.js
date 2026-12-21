@@ -153,3 +153,86 @@ function showCollectionFavorites() {
 $(document).ready(function () {
     $('#collection-favorites-btn').on('click', showCollectionFavorites);
 });
+
+function showCollectionDownloadDialog() {
+    const collectionId = Number($('#collection-download-btn').attr('data-collection-id'));
+    $.get('/api/get-collection-download-preview.php', {collection: collectionId}, null, 'json')
+        .done(function (preview) {
+            if (!preview || !Array.isArray(preview.groups)) {
+                BootstrapDialog.alert('Unable to check available downloads.');
+                return;
+            }
+            BootstrapDialog.show({
+                title: 'Download Collection',
+                draggable: true,
+                message: function () {
+                    const holder = $('<div>').addClass('collection-download-dialog');
+                    holder.append($('<p>').text('You may download ' + preview.eligible +
+                        ' of ' + preview.total + ' photos in this collection.'));
+                    const groups = $('<ul>').addClass('collection-download-list');
+                    preview.groups.forEach(group => {
+                        groups.append($('<li>').text(group.name + ': ' +
+                            group.eligible + ' of ' + group.total + ' photos'));
+                    });
+                    holder.append(groups);
+                    holder.append($('<p>').text('Photos without download rights will not be included.'));
+                    holder.append($('<label>').append($('<input>').attr({
+                        id: 'collection-download-terms', type: 'checkbox'
+                    })).append($('<span>').text(' I agree to the photography download terms for personal use only.')));
+                    holder.append($('<p>').attr('id', 'collection-download-status')
+                        .attr('role', 'status').addClass('help-block'));
+                    return holder;
+                },
+                buttons: [{
+                    label: 'Download permitted photos',
+                    cssClass: 'btn-success',
+                    action: function (dialog) {
+                        if (!$('#collection-download-terms').prop('checked')) {
+                            $('#collection-download-status').text('Please accept the download terms.');
+                            return;
+                        }
+                        const button = this;
+                        button.spin();
+                        dialog.enableButtons(false);
+                        $('#collection-download-status').text('Preparing your private download…');
+                        $.post('/api/prepare-collection-download.php', {collection: collectionId})
+                            .done(function (response) {
+                                let result = response;
+                                if (typeof result === 'string') {
+                                    try { result = JSON.parse(result); } catch (error) { result = {}; }
+                                }
+                                if (!result.url || !/^\/api\/download-collection-file\.php\?token=[a-f0-9]{64}$/.test(result.url)) {
+                                    $('#collection-download-status').text('Unexpected download response.');
+                                    return;
+                                }
+                                window.location.assign(result.url);
+                                dialog.close();
+                            }).fail(function (xhr) {
+                                let message = 'Unable to prepare the archive. Try individual galleries.';
+                                try {
+                                    const response = JSON.parse(xhr.responseText);
+                                    if (response.error) message = response.error;
+                                } catch (error) { /* Preserve safe fallback. */ }
+                                $('#collection-download-status').text(message);
+                            }).always(function () {
+                                button.stopSpin();
+                                dialog.enableButtons(true);
+                            });
+                    }
+                }, {
+                    label: 'Cancel', action: function (dialog) { dialog.close(); }
+                }],
+                onshown: function () {
+                    if (preview.eligible === 0) {
+                        $('#collection-download-status').text('No photographs are available to download.');
+                        this.getModalFooter().find('.btn-success').prop('disabled', true);
+                    }
+                }
+            });
+        }).fail(function () {
+            BootstrapDialog.alert('Unable to check available downloads.');
+        });
+}
+$(document).ready(function () {
+    $('#collection-download-btn').on('click', showCollectionDownloadDialog);
+});
