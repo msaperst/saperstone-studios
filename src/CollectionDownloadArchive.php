@@ -11,9 +11,9 @@ class CollectionDownloadArchive {
     public const MAX_PENDING_ARCHIVES = 8;
     public const MAX_PENDING_BYTES = 1073741824; // 1 GiB
 
-    public static function assertCapacity(int $archives, int $bytes, int|float $freeBytes): void {
+    public static function assertCapacity(int $archives, int $bytes, int|float $freeBytes, int $incomingBytes = 0): void {
         if ($archives >= self::MAX_PENDING_ARCHIVES
-            || $bytes >= self::MAX_PENDING_BYTES
+            || $bytes + $incomingBytes >= self::MAX_PENDING_BYTES
             || $freeBytes < self::MAX_BYTES * 2) {
             throw new RuntimeException('Download storage is busy. Please try again later.');
         }
@@ -106,7 +106,8 @@ class CollectionDownloadArchive {
             self::assertCapacity(
                 count($archives),
                 $pendingBytes,
-                disk_free_space($directory)
+                disk_free_space($directory),
+                $bytes
             );
             $path = $directory . '/' . bin2hex(random_bytes(24)) . '.zip';
             self::createFromFiles($path, $entries);
