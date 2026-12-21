@@ -5,6 +5,8 @@ namespace coverage\integration;
 use Album;
 use AlbumException;
 use CollectionFavorites;
+use CollectionDownloads;
+use User;
 use BadAlbumException;
 use PHPUnit\Framework\TestCase;
 use Sql;
@@ -96,6 +98,40 @@ class AlbumCollectionIntegrationTest extends TestCase {
         $_COOKIE = [];
         $this->expectException(AlbumException::class);
         CollectionFavorites::forViewer(Album::withId(98880), 'anyone', 0, 20);
+    }
+
+    public function testCollectionDownloadPreviewIncludesOnlyPerImageAuthorizedChildren(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98882, 'Party photo', 1, '', '/albums/test-party/party.jpeg', 400, 300, 1)"
+        );
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('3', '98881', '*')"
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO albums_for_users (user, album) VALUES (3, 98880)'
+        );
+        try {
+            $_SESSION['hash'] = '5510b5e6fffd897c234cafe499f76146';
+            $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
+            self::assertSame(2, $preview['total']);
+            self::assertSame(1, count($preview['eligible']));
+            self::assertSame(98881, (int)$preview['eligible'][0]['album']);
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '3' AND album = '98881' AND image = '*'"
+            );
+            $this->sql->executeStatement(
+                'DELETE FROM albums_for_users WHERE user = 3 AND album = 98880'
+            );
+        }
+    }
+
+    public function testCollectionCodeAloneNeverGrantsDownloadRights(): void {
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
+        self::assertSame(1, $preview['total']);
+        self::assertSame([], $preview['eligible']);
     }
 
     public function testCollectionIsOrganizationalAndChildrenAreOrdered(): void {
