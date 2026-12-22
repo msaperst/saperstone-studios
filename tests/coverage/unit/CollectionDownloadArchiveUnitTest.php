@@ -61,6 +61,23 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
         }
     }
 
+    public function testArchiveCannotBePublishedIntoMissingDirectory(): void {
+        $root = sys_get_temp_dir() . '/archive-invalid-output-' . bin2hex(random_bytes(12));
+        $source = tempnam(sys_get_temp_dir(), 'archive-image-');
+        file_put_contents($source, 'original bytes');
+        try {
+            $target = $root . '/not-created.zip';
+            $this->expectException(\\RuntimeException::class);
+            $this->expectExceptionMessage('Unable to create archive');
+            CollectionDownloadArchive::createFromFiles($target, [
+                ['source' => $source, 'entry' => 'Album/5.jpg']
+            ]);
+        } finally {
+            unlink($source);
+            self::assertDirectoryDoesNotExist($root);
+        }
+    }
+
     public function testMissingSourceNeverPublishesIncompleteArchive(): void {
         $path = sys_get_temp_dir() . '/collection-missing-' . bin2hex(random_bytes(8)) . '.zip';
         try {
