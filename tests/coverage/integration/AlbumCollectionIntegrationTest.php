@@ -126,6 +126,7 @@ class AlbumCollectionIntegrationTest extends TestCase {
                 $images[0]['thumbnail']);
 
             file_put_contents($thumb, '');
+            clearstatcache(true, $thumb);
             $images = CollectionFavorites::forViewer($collection, 'favorite-derivative-test');
             self::assertSame($location, $images[0]['thumbnail']);
 
