@@ -144,6 +144,7 @@ class CollectionDownloadArchive {
         if ($zip->open($staging, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
             throw new RuntimeException('Unable to create archive');
         }
+        $closeAttempted = false;
         try {
             foreach ($entries as $entry) {
                 if (!$zip->addFile($entry['source'], $entry['entry'])
@@ -151,15 +152,20 @@ class CollectionDownloadArchive {
                     throw new RuntimeException('Unable to add archive image');
                 }
             }
+            $closeAttempted = true;
             if (!$zip->close() || !is_file($staging)) {
                 throw new RuntimeException('Archive creation failed');
             }
-            chmod($staging, 0600);
-            if (!rename($staging, $destination)) {
+            if (!chmod($staging, 0600)) {
+                throw new RuntimeException('Unable to protect archive');
+            }
+            if (!@rename($staging, $destination)) {
                 throw new RuntimeException('Unable to publish archive');
             }
         } catch (Throwable $exception) {
-            $zip->close();
+            if (!$closeAttempted) {
+                $zip->close();
+            }
             if (is_file($staging)) {
                 unlink($staging);
             }
