@@ -94,6 +94,57 @@ class AlbumCollectionIntegrationTest extends TestCase {
         }
     }
 
+    public function testFavoritesPreferProtectedDerivativeAndFallBackWhenUnavailable(): void {
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $root = dirname(__DIR__, 3) . '/public/albums';
+        $createdRoot = false;
+        if (!is_dir($root) && !is_link($root)) {
+            self::assertTrue(mkdir($root, 0700, true));
+            $createdRoot = true;
+        }
+        $folder = 'collection-favorite-test-' . bin2hex(random_bytes(8));
+        $base = $root . '/' . $folder;
+        $thumbDir = $base . '/thumbs/400';
+        mkdir($thumbDir, 0700, true);
+        $thumb = $thumbDir . '/photo.jpg';
+        $location = '/albums/' . $folder . '/photo.jpg';
+        $image = $this->sql->getRow(
+            'SELECT id FROM album_images WHERE album = 98881 LIMIT 1'
+        );
+        $this->sql->executeStatement('UPDATE album_images SET location = ? WHERE id = ?',
+            [$location, $image['id']]);
+        $this->sql->executeStatement(
+            'INSERT INTO favorites (user, album, image) VALUES (?, ?, ?)',
+            ['favorite-derivative-test', 98881, $image['id']]
+        );
+
+        try {
+            file_put_contents($thumb, 'thumbnail bytes');
+            $collection = Album::withId(98880);
+            $images = CollectionFavorites::forViewer($collection, 'favorite-derivative-test');
+            self::assertSame('/albums/' . $folder . '/thumbs/400/photo.jpg',
+                $images[0]['thumbnail']);
+
+            file_put_contents($thumb, '');
+            $images = CollectionFavorites::forViewer($collection, 'favorite-derivative-test');
+            self::assertSame($location, $images[0]['thumbnail']);
+
+            $this->sql->executeStatement('UPDATE album_images SET location = ? WHERE id = ?',
+                ['/invalid/location.jpg', $image['id']]);
+            $images = CollectionFavorites::forViewer($collection, 'favorite-derivative-test');
+            self::assertSame('/invalid/location.jpg', $images[0]['thumbnail']);
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM favorites WHERE user = 'favorite-derivative-test'"
+            );
+            if (is_file($thumb)) unlink($thumb);
+            rmdir($thumbDir);
+            rmdir(dirname($thumbDir));
+            rmdir($base);
+            if ($createdRoot) rmdir($root);
+        }
+    }
+
     public function testCollectionFavoritesRejectInvalidPaginationAndNonCollectionTargets(): void {
         $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
         foreach ([[-1, 60], [0, 0], [0, 101]] as [$offset, $limit]) {
