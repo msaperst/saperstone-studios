@@ -334,10 +334,11 @@ test('collection save updates visible collection details without reloading page'
         id: 27, name: 'Before', description: 'Old', date: '2026-01-01',
         owner: 1, shared: false, code: '', children: []
     }, 'admin');
-    environment.element('#edit-collection-name').val('After');
-    environment.element('#edit-collection-description').val('Updated description');
-    environment.element('#edit-collection-date').val('2026-10-30');
-    environment.element('#collection-code').val('');
+    const activeModal = '__dialog_modal_1__';
+    environment.element(activeModal + ' #edit-collection-name').val('After');
+    environment.element(activeModal + ' #edit-collection-description').val('Updated description');
+    environment.element(activeModal + ' #edit-collection-date').val('2026-10-30');
+    environment.element(activeModal + ' #collection-code').val('');
     environment.queuePost('/api/update-collection.php', {type: 'success', data: ''});
     const config = environment.dialogs.at(-1);
     const button = environment.createButton('__save__');
