@@ -61,13 +61,37 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
         }
     }
 
+    public function testFailedAtomicPublicationRemovesStagingFile(): void {
+        $root = sys_get_temp_dir() . '/archive-publish-failure-' . bin2hex(random_bytes(12));
+        mkdir($root);
+        mkdir($root . '/destination');
+        file_put_contents($root . '/image.jpg', 'original bytes');
+        try {
+            try {
+                CollectionDownloadArchive::createFromFiles($root . '/destination', [
+                    ['source' => $root . '/image.jpg', 'entry' => 'Album/101-image.jpg']
+                ]);
+                self::fail('Replacing an existing directory with a ZIP should fail');
+            } catch (\RuntimeException $exception) {
+                self::assertSame('Unable to publish archive', $exception->getMessage());
+            }
+            self::assertSame([], glob($root . '/.*.zip') ?: [],
+                'Failed archive must not leave a partial staging ZIP');
+            self::assertDirectoryExists($root . '/destination');
+        } finally {
+            unlink($root . '/image.jpg');
+            rmdir($root . '/destination');
+            rmdir($root);
+        }
+    }
+
     public function testArchiveCannotBePublishedIntoMissingDirectory(): void {
         $root = sys_get_temp_dir() . '/archive-invalid-output-' . bin2hex(random_bytes(12));
         $source = tempnam(sys_get_temp_dir(), 'archive-image-');
         file_put_contents($source, 'original bytes');
         try {
             $target = $root . '/not-created.zip';
-            $this->expectException(\\RuntimeException::class);
+            $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('Unable to create archive');
             CollectionDownloadArchive::createFromFiles($target, [
                 ['source' => $source, 'entry' => 'Album/5.jpg']
