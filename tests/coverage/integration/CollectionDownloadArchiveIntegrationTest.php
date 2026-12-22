@@ -109,7 +109,7 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
                 file_put_contents($path, 'pending private archive');
                 $pending[] = $path;
             }
-            $this->expectException(\\RuntimeException::class);
+            $this->expectException(\RuntimeException::class);
             $this->expectExceptionMessage('Download storage is busy');
             CollectionDownloadArchive::build([
                 $this->image($this->firstDir, 301, 401)
@@ -143,7 +143,7 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
         try {
             CollectionDownloadArchive::resolveSource('/albums/' . $folder . '/missing.jpg');
             self::fail('Missing original must not resolve');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             self::assertSame('Album image is missing', $exception->getMessage());
         }
         $outside = tempnam(sys_get_temp_dir(), 'private-original-');
@@ -154,7 +154,7 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
             try {
                 CollectionDownloadArchive::resolveSource('/albums/' . $folder . '/external.jpg');
                 self::fail('Symlink outside protected album root must not resolve');
-            } catch (\\RuntimeException $exception) {
+            } catch (\RuntimeException $exception) {
                 self::assertSame('Album image is missing', $exception->getMessage());
             }
         } finally {
@@ -183,7 +183,7 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
     public function testBuildRejectsMissingOriginalWithoutPublishingArchive(): void {
         $image = $this->image($this->firstDir, 301, 401);
         $image['location'] = '/albums/' . basename($this->firstDir) . '/missing.jpg';
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Album image is missing');
         CollectionDownloadArchive::build([$image]);
     }
