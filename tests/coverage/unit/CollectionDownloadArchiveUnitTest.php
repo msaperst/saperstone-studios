@@ -3,6 +3,7 @@
 namespace coverage\unit;
 
 use CollectionDownloadArchive;
+use CollectionDownloads;
 use PHPUnit\Framework\TestCase;
 use ZipArchive;
 
