@@ -100,6 +100,27 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
         }
     }
 
+    public function testBuildRefusesWhenTooManyArchivesArePending(): void {
+        $directory = CollectionDownloadArchive::privateDirectory();
+        $pending = [];
+        try {
+            for ($i = 0; $i < CollectionDownloadArchive::MAX_PENDING_ARCHIVES; ++$i) {
+                $path = $directory . '/' . bin2hex(random_bytes(16)) . '.zip';
+                file_put_contents($path, 'pending private archive');
+                $pending[] = $path;
+            }
+            $this->expectException(\\RuntimeException::class);
+            $this->expectExceptionMessage('Download storage is busy');
+            CollectionDownloadArchive::build([
+                $this->image($this->firstDir, 301, 401)
+            ]);
+        } finally {
+            foreach ($pending as $path) {
+                if (is_file($path)) unlink($path);
+            }
+        }
+    }
+
     public function testResolveSourceUsesOriginalFullResolutionWhenPresent(): void {
         $fullDir = $this->firstDir . '/full';
         mkdir($fullDir, 0700);
