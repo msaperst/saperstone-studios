@@ -99,6 +99,7 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
             self::assertStringContainsString('too large', $exception->getMessage());
         }
     }
+
     public function testResolveSourceUsesOriginalFullResolutionWhenPresent(): void {
         $fullDir = $this->firstDir . '/full';
         mkdir($fullDir, 0700);
