@@ -18,12 +18,19 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
     private string $firstDir;
     private string $secondDir;
     private array $archives = [];
+    private bool $createdRoot = false;
 
     protected function setUp(): void {
         $this->root = dirname(__DIR__, 3) . '/public/albums';
-        if (!is_dir($this->root) || !is_writable($this->root)) {
-            self::markTestSkipped('Writable local album fixture storage is required');
+        // The integration runner tests PHP directly, without the Docker
+        // volume/symlink used in production. Create a local test-only albums
+        // root when absent, and remove it after the test.
+        if (!file_exists($this->root) && !is_link($this->root)) {
+            self::assertTrue(mkdir($this->root, 0700, true));
+            $this->createdRoot = true;
         }
+        self::assertTrue(is_dir($this->root) && is_writable($this->root),
+            'Album fixture storage must be writable; do not silently skip archive tests');
         $suffix = bin2hex(random_bytes(8));
         $this->firstDir = $this->root . '/collection-archive-a-' . $suffix;
         $this->secondDir = $this->root . '/collection-archive-b-' . $suffix;
@@ -41,6 +48,9 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
             if (!is_dir($dir)) continue;
             foreach (glob($dir . '/*') ?: [] as $file) unlink($file);
             rmdir($dir);
+        }
+        if ($this->createdRoot) {
+            rmdir($this->root);
         }
     }
 
