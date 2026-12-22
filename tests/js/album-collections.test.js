@@ -250,3 +250,67 @@ test('collection download with no eligible photos does not submit even with acce
     assert.equal(environment.calls.post.length, 0);
     assert.match(environment.element('#collection-download-status').text(), /No photographs/);
 });
+
+test('removing a collection favorite updates its page and paginated offset', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-favorites-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success',
+        data: {hasMore: true, images: [{
+            albumId: 12, albumName: 'Reception', imageId: 91, sequence: 3,
+            title: 'A favorite', thumbnail: '/albums/reception/thumbs/400/photo.jpg'
+        }]}
+    });
+    context.showCollectionFavorites();
+    const dialog = environment.dialogs.at(-1);
+    dialog.message();
+    dialog.onshown();
+
+    const grid = environment.element(
+        '#collection-favorites-groups .collection-favorites-group[data-album-id="12"] .collection-favorites-grid'
+    );
+    const card = grid.appended[0];
+    assert.ok(card);
+    const remove = card.appended[1];
+    assert.equal(remove.text(), 'Remove favorite');
+    environment.queuePost('/api/unset-favorite.php', {type: 'success', data: ''});
+    remove.trigger('click');
+    assert.deepEqual(JSON.parse(JSON.stringify(environment.calls.post.at(-1))), {
+        url: '/api/unset-favorite.php', data: {album: 12, image: 91}
+    });
+    assert.equal(card.removed, true);
+    assert.equal(remove.prop('disabled'), false);
+    assert.equal(environment.element('#collection-favorites-status').text(),
+        'No favorites in this collection yet.');
+
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success', data: {images: [], hasMore: false}
+    });
+    environment.element('#collection-favorites-more').trigger('click');
+    assert.equal(environment.calls.get.at(-1).data.offset, 0);
+});
+
+test('failed collection favorite removal preserves card and reports failure', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-favorites-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success',
+        data: {images: [{albumId: 12, albumName: 'Reception', imageId: 91, sequence: 3}],
+            hasMore: false}
+    });
+    context.showCollectionFavorites();
+    const dialog = environment.dialogs.at(-1);
+    dialog.message();
+    dialog.onshown();
+    const grid = environment.element(
+        '#collection-favorites-groups .collection-favorites-group[data-album-id="12"] .collection-favorites-grid'
+    );
+    const card = grid.appended[0];
+    const remove = card.appended[1];
+    environment.queuePost('/api/unset-favorite.php', {type: 'failure'});
+    remove.trigger('click');
+    assert.equal(card.removed, false);
+    assert.equal(remove.prop('disabled'), false);
+    assert.equal(environment.element('#collection-favorites-status').text(),
+        'Unable to remove favorite.');
+});
