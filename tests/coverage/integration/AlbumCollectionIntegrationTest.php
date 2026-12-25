@@ -61,6 +61,76 @@ class AlbumCollectionIntegrationTest extends TestCase {
         $_COOKIE = $this->savedCookies;
     }
 
+    public function testAlbumDownloadPreviewCountsSelectedAndPermittedPhotosWithoutLoadingPaths(): void {
+        $_COOKIE['searched'] = json_encode([98881 => hash('sha256', 'albumBIMAH98881')]);
+        $album = Album::withId(98881);
+        $guest = User::fromSystem();
+        $viewOnly = \AlbumDownloadPreview::forViewer($album, $guest, 'all');
+        self::assertSame(['total' => 1, 'eligible' => 0], $viewOnly);
+
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('0', '98881', '*')"
+        );
+        try {
+            self::assertSame(
+                ['total' => 1, 'eligible' => 1],
+                \AlbumDownloadPreview::forViewer($album, $guest, 'all')
+            );
+            self::assertSame(
+                ['total' => 0, 'eligible' => 0],
+                \AlbumDownloadPreview::forViewer($album, $guest, 'favorites')
+            );
+            self::assertSame(
+                ['total' => 1, 'eligible' => 1],
+                \AlbumDownloadPreview::forViewer($album, $guest, '1')
+            );
+            self::assertSame(
+                ['total' => 0, 'eligible' => 0],
+                \AlbumDownloadPreview::forViewer($album, $guest, '9999')
+            );
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '0' AND album = '98881'"
+            );
+        }
+    }
+
+    public function testAlbumDownloadPreviewMatchesExistingPerImageRightsAndFavorites(): void {
+        $_COOKIE['searched'] = json_encode([98881 => hash('sha256', 'albumBIMAH98881')]);
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98881, 'Second photo', 2, '', '/albums/test-bimah/second.jpg', 400, 300, 1)"
+        );
+        $viewer = User::fromSystem();
+        $id = (string)$viewer->getIdentifier();
+        $images = $this->sql->getRows(
+            'SELECT id FROM album_images WHERE album = 98881 ORDER BY sequence'
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO favorites (user, album, image) VALUES (?, 98881, ?)',
+            [$id, $images[0]['id']]
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO download_rights (user, album, image) VALUES (?, ?, ?)',
+            ['0', '98881', (string)$images[0]['id']]
+        );
+        try {
+            self::assertSame(['total' => 2, 'eligible' => 1],
+                \AlbumDownloadPreview::forViewer(Album::withId(98881), $viewer, 'all'));
+            self::assertSame(['total' => 1, 'eligible' => 1],
+                \AlbumDownloadPreview::forViewer(Album::withId(98881), $viewer, 'favorites'));
+            self::assertSame(['total' => 1, 'eligible' => 0],
+                \AlbumDownloadPreview::forViewer(Album::withId(98881), $viewer, '2'));
+        } finally {
+            $this->sql->executeStatement(
+                'DELETE FROM favorites WHERE user = ? AND album = 98881', [$id]
+            );
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '0' AND album = '98881'"
+            );
+        }
+    }
+
     public function testCollectionDownloadPreviewIncludesOnlyPerImageAuthorizedChildren(): void {
         $this->sql->executeStatement(
             "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
