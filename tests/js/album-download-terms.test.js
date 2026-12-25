@@ -79,3 +79,80 @@ test('malformed or inaccessible album previews never open a download dialog', ()
         assert.equal(environment.calls.post.length, 0);
     }
 });
+
+test('download API errors are displayed as text rather than executable HTML', () => {
+    const {environment} = previewDownload({total: 1, eligible: 1});
+    const config = environment.dialogs.at(-1);
+    config.message();
+    environment.element('#album-download-terms').prop('checked', true);
+    const dangerous = '<img src=x onerror=alert(1)>';
+    environment.queuePost('/api/download-selected-images.php', {
+        type: 'success', data: JSON.stringify({error: dangerous})
+    });
+    const button = environment.createButton('__download_error_button__');
+    button.closestResult = environment.element('__download_error_modal__');
+    config.buttons[0].action.call(button, environment.createDialog());
+    const body = button.closestResult.find('.bootstrap-dialog-body');
+    const alert = body.appended.at(-1);
+    assert.equal(alert.hasClass('alert-danger'), true);
+    assert.equal(alert.appended.at(-1).text(), dangerous);
+    assert.equal(alert.html(), '');
+});
+
+test('download HTTP failures show safe error messages without injecting raw server markup', () => {
+    for (const responseText of [
+        JSON.stringify({error: '<svg onload=alert(1)>'}),
+        '<html><script>alert(1)</script></html>'
+    ]) {
+        const {environment} = previewDownload({total: 1, eligible: 1});
+        const config = environment.dialogs.at(-1);
+        config.message();
+        environment.element('#album-download-terms').prop('checked', true);
+        environment.queuePost('/api/download-selected-images.php', {
+            type: 'failure', xhr: {responseText}
+        });
+        const button = environment.createButton('__download_failure_button__');
+        button.closestResult = environment.element('__download_failure_modal__');
+        config.buttons[0].action.call(button, environment.createDialog());
+        const alert = button.closestResult.find('.bootstrap-dialog-body').appended.at(-1);
+        assert.equal(alert.hasClass('alert-danger'), true);
+        assert.equal(alert.html(), '');
+        assert.equal(alert.appended.at(-1).text().includes('<script>'), false);
+    }
+});
+
+test('large album downloads retain the legacy email-link workflow', () => {
+    const {environment} = previewDownload({total: 101, eligible: 101});
+    const config = environment.dialogs.at(-1);
+    config.message();
+    environment.element('#album-download-terms').prop('checked', true);
+    environment.queuePost('/api/download-selected-images.php', {
+        type: 'success', data: JSON.stringify({
+            message: 'Large download: enter email for a link',
+            file: '/tmp/private-ready-later.zip'
+        })
+    });
+    const button = environment.createButton('__album_email_button__');
+    button.closestResult = environment.element('__album_email_modal__');
+    config.buttons[0].action.call(button, environment.createDialog());
+    const alert = button.closestResult.find('.bootstrap-dialog-body').appended.at(-1);
+    assert.equal(alert.attr('id'), 'download-email-address-alert');
+    assert.equal(alert.appended[1].text(), 'Large download: enter email for a link');
+    assert.equal(alert.appended[3].attr('id'), 'download-email-address');
+    assert.equal(button.removed, true);
+});
+
+test('unexpected album download JSON payloads show an error without throwing', () => {
+    const {environment} = previewDownload({total: 1, eligible: 1});
+    const config = environment.dialogs.at(-1);
+    config.message();
+    environment.element('#album-download-terms').prop('checked', true);
+    environment.queuePost('/api/download-selected-images.php', {
+        type: 'success', data: 'null'
+    });
+    const button = environment.createButton('__album_null_button__');
+    button.closestResult = environment.element('__album_null_modal__');
+    config.buttons[0].action.call(button, environment.createDialog());
+    const error = button.closestResult.find('.bootstrap-dialog-body').appended.at(-1);
+    assert.equal(error.hasClass('alert-danger'), true);
+});
