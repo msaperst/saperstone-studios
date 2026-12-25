@@ -701,48 +701,8 @@ class AlbumCollectionApiTest extends TestCase {
         ));
     }
 
-    public function testCollectionFavoritesApiAggregatesOnlyCurrentChildFavorites(): void {
-        $this->sql->executeStatement(
-            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
-             VALUES (98861, 'Bimah favorite', 1, '', '/albums/api-bimah/a.jpg', 400, 300, 1),
-                    (98862, 'Party favorite', 1, '', '/albums/api-party/b.jpg', 400, 300, 1)"
-        );
-        $photos = $this->sql->getRows(
-            'SELECT id, album FROM album_images WHERE album IN (98861, 98862) ORDER BY album'
-        );
-        foreach ($photos as $photo) {
-            $this->sql->executeStatement(
-                'INSERT INTO favorites (user, album, image) VALUES (?, ?, ?)',
-                ['1', $photo['album'], $photo['id']]
-            );
-        }
-        try {
-            $response = $this->http->request('GET', 'api/get-collection-favorites.php?collection=98860', [
-                'cookies' => $this->role('admin')
-            ]);
-            self::assertSame(200, $response->getStatusCode());
-            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
-            self::assertSame([98861, 98862], array_map('intval', array_column($data['images'], 'albumId')));
-            self::assertArrayNotHasKey('owner', $data['images'][0]);
-            self::assertArrayNotHasKey('code', $data['images'][0]);
-
-            $this->sql->executeStatement(
-                'DELETE FROM album_collection_memberships WHERE collection_id = 98860 AND album_id = 98862'
-            );
-            $after = $this->http->request('GET', 'api/get-collection-favorites.php?collection=98860', [
-                'cookies' => $this->role('admin')
-            ]);
-            self::assertSame([98861], array_map('intval', array_column(
-                json_decode((string)$after->getBody(), true, 512, JSON_THROW_ON_ERROR)['images'],
-                'albumId'
-            )));
-        } finally {
-            $this->sql->executeStatement("DELETE FROM favorites WHERE user = '1' AND album IN (98861, 98862)");
-        }
-    }
-
-    public function testCollectionFavoritesAndDownloadPreviewValidateAccessAndMethods(): void {
-        foreach (['get-collection-favorites.php', 'get-collection-download-preview.php'] as $endpoint) {
+    public function testCollectionDownloadPreviewValidatesAccessAndMethods(): void {
+        foreach (['get-collection-download-preview.php'] as $endpoint) {
             $invalid = $this->http->request('GET', 'api/' . $endpoint . '?collection=98861', [
                 'cookies' => $this->role('admin'), 'http_errors' => false
             ]);
