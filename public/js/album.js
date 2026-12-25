@@ -1136,6 +1136,34 @@ function unsetFavorite() {
     $('#album-grid .album-card.is-active .album-card-action[data-action="favorite"] em').removeClass('fa-heart error').addClass('fa-heart');
 }
 
+// Server error responses are untrusted: never pass them into .html() or
+// interpolate them into markup. The album ZIP endpoint still returns JSON
+// errors and can occasionally return an ordinary HTTP failure.
+function appendAlbumDownloadError(modal, message) {
+    const alert = $('<div>').addClass('alert alert-danger');
+    alert.append($('<button>').attr('type', 'button')
+        .addClass('close').attr('data-dismiss', 'alert')
+        .attr('aria-label', 'close').text('×'));
+    alert.append($('<span>').text(String(message)));
+    modal.find('.bootstrap-dialog-body').append(alert);
+}
+
+function albumDownloadErrorFromResponse(responseText) {
+    const fallback = 'Unable to download your files. Please try again.';
+    if (typeof responseText !== 'string' || responseText.trim() === '') {
+        return fallback;
+    }
+    try {
+        const response = JSON.parse(responseText);
+        if (response && typeof response.error === 'string') {
+            return response.error;
+        }
+    } catch (error) {
+        // Do not expose stack traces, full HTML documents, or arbitrary markup.
+    }
+    return fallback;
+}
+
 function downloadImages(album, what) {
     $.get('/api/get-album-download-preview.php', {album: album, what: what}, null, 'json')
         .done(function (preview) {
@@ -1207,17 +1235,18 @@ function downloadImages(album, what) {
                         window.location = data.file;
                         dialogInItself.close();
                     } else if (data.hasOwnProperty('error')) {
-                        modal.find('.bootstrap-dialog-body').append('<div class="alert alert-danger"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>' + data.error + '</div>');
+                        appendAlbumDownloadError(modal, data.error);
                     } else {
-                        modal.find('.bootstrap-dialog-body').append('<div class="alert alert-danger"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>Some unexpected error occurred while downloading your files. Please try again in a bit</div>');
+                        appendAlbumDownloadError(modal,
+                            'Some unexpected error occurred while downloading your files. Please try again in a bit');
                     }
                 }).fail(function (xhr, status, error) {
-                    if (xhr.responseText !== "") {
-                        modal.find('.bootstrap-dialog-body').append("<div class='alert alert-danger'><a href='#' class='close' data-dismiss='alert' aria-label='close' title='close'>×</a>" + xhr.responseText + "</div>");
-                    } else if (error === "Unauthorized") {
-                        modal.find('.bootstrap-dialog-body').append("<div class='alert alert-danger'><a href='#' class='close' data-dismiss='alert' aria-label='close' title='close'>×</a>Your session has timed out, and you have been logged out. Please login again, and repeat your action.</div>");
+                    if (error === 'Unauthorized' || xhr.status === 401) {
+                        appendAlbumDownloadError(modal,
+                            'Your session has timed out, and you have been logged out. Please login again, and repeat your action.');
                     } else {
-                        modal.find('.bootstrap-dialog-body').append('<div class="alert alert-danger"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>Some unexpected error occurred while downloading your files. Please try again in a bit</div>');
+                        appendAlbumDownloadError(modal,
+                            albumDownloadErrorFromResponse(xhr.responseText));
                     }
                 }).always(function () {
                     $('#compressing-download').remove();
