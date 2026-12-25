@@ -109,7 +109,7 @@ class AlbumCollectionsFeatureContext implements Context {
         ));
     }
 
-    /** @Then /^the album download dialog reports (\\d+) of (\\d+) photos permitted$/ */
+    /** @Then /^the album download dialog reports (\d+) of (\d+) photos permitted$/ */
     public function albumDownloadPermissionSummary(int $eligible, int $total): void {
         $dialog = $this->driver->findElement(WebDriverBy::cssSelector('.album-download-dialog'));
         Assert::assertStringContainsString(
