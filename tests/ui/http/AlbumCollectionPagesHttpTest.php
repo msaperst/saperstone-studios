@@ -163,6 +163,14 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
                 $response, "//ol[contains(@class,'breadcrumb')]//a[contains(@href,'collection.php')]"
             ));
         }
+
+        $arrayParameter = $this->get('user/album.php?album=98871&collection%5B%5D=98870');
+        self::assertSame(200, $arrayParameter->getStatusCode());
+        self::assertSame(0, $this->elementCount(
+            $arrayParameter,
+            "//ol[contains(@class,'breadcrumb')]//a[contains(@href,'collection.php')]"
+        ));
+
     }
 
     public function testCollectionBreadcrumbOffersFavoritesDownloadsAndSharedStickyBehavior(): void {
