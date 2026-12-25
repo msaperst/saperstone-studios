@@ -806,6 +806,16 @@ class AlbumCollectionApiTest extends TestCase {
             ['form_params' => ['album' => 98861, 'what' => 'all'], 'http_errors' => false]);
         self::assertSame(405, $method->getStatusCode());
 
+        $missingSelection = $this->http->request('GET',
+            'api/get-album-download-preview.php?album=98861',
+            ['cookies' => $this->role('admin'), 'http_errors' => false]);
+        self::assertSame(400, $missingSelection->getStatusCode());
+
+        $collectionTarget = $this->http->request('GET',
+            'api/get-album-download-preview.php?album=98860&what=all',
+            ['cookies' => $this->role('admin'), 'http_errors' => false]);
+        self::assertSame(400, $collectionTarget->getStatusCode());
+
         foreach (['bogus', '-1', '2 OR 1=1'] as $what) {
             $invalid = $this->http->request('GET',
                 'api/get-album-download-preview.php?album=98861&what=' . rawurlencode($what),
