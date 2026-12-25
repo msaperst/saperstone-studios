@@ -131,30 +131,29 @@ class AlbumCollectionIntegrationTest extends TestCase {
     }
 
     public function testCollectionDownloadPreviewIncludesOnlyPerImageAuthorizedChildren(): void {
-        // Viewing and download rights are independent; establish both explicitly.
+        // An album code grants viewing. A separate per-image grant is needed
+        // for downloadable originals; do not depend on simulated login state.
         $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
         $this->sql->executeStatement(
             "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
              VALUES (98882, 'Party photo', 1, '', '/albums/test-party/party.jpeg', 400, 300, 1)"
         );
-        $this->sql->executeStatement(
-            "INSERT INTO download_rights (user, album, image) VALUES ('3', '98881', '*')"
+        $image = $this->sql->getRow(
+            'SELECT id FROM album_images WHERE album = 98881 LIMIT 1'
         );
         $this->sql->executeStatement(
-            'INSERT INTO albums_for_users (user, album) VALUES (3, 98880)'
+            'INSERT INTO download_rights (user, album, image) VALUES (?, ?, ?)',
+            ['0', '98881', (string)$image['id']]
         );
         try {
-            $_SESSION['hash'] = '5510b5e6fffd897c234cafe499f76146';
             $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
             self::assertSame(2, $preview['total']);
-            self::assertSame(1, count($preview['eligible']));
+            self::assertSame(1, $preview['eligibleCount']);
+            self::assertCount(1, $preview['eligible']);
             self::assertSame(98881, (int)$preview['eligible'][0]['album']);
         } finally {
             $this->sql->executeStatement(
-                "DELETE FROM download_rights WHERE user = '3' AND album = '98881' AND image = '*'"
-            );
-            $this->sql->executeStatement(
-                'DELETE FROM albums_for_users WHERE user = 3 AND album = 98880'
+                "DELETE FROM download_rights WHERE user = '0' AND album = '98881'"
             );
         }
     }
