@@ -19,6 +19,15 @@ Feature: Organizational parent and child albums
     When I follow the "Mitzvah" breadcrumb
     Then I see the "Mitzvah" collection landing page
 
+  Scenario: Short collection keeps its breadcrumb stable at the bottom of the page
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And album 99999 exists with 16 images
+    And a collection named "Mitzvah" exists
+    And album 99999 belongs to that collection
+    When I am on the "user/collection.php?collection=98875" page
+    Then I can scroll a collection to the footer without a sticky breadcrumb jump
+
   Scenario: Child code does not reveal inaccessible parent
     Given an enabled admin user account exists
     And I am logged in with saved credentials
