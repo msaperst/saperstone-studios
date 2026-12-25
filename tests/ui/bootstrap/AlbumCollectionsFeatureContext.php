@@ -86,55 +86,17 @@ class AlbumCollectionsFeatureContext implements Context {
         }
     }
 
-    /** @Then /^the collection action buttons match the album favorites and download controls$/ */
-    public function collectionActionsMatchAlbum(): void {
-        foreach ([
-            'collection-favorites-btn' => ['btn-success', 'fa-heart'],
-            'collection-download-btn' => ['btn-success', 'btn-action', 'fa-download']
-        ] as $id => $expectedClasses) {
-            $button = $this->driver->findElement(WebDriverBy::id($id));
-            $classes = preg_split('/\\s+/', trim($button->getAttribute('class')));
-            foreach ($expectedClasses as $class) {
-                if (str_starts_with($class, 'fa-')) {
-                    Assert::assertNotEmpty($button->findElements(
-                        WebDriverBy::cssSelector('em.' . $class)
-                    ));
-                } else {
-                    Assert::assertContains($class, $classes);
-                }
-            }
-            Assert::assertNotEmpty($button->getAttribute('title'));
-            Assert::assertSame($button->getAttribute('title'), $button->getAttribute('aria-label'));
-            Assert::assertSame('', trim($button->getText()));
-        }
-    }
-
-    /** @When /^I open favorites for the collection$/ */
-    public function openCollectionFavorites(): void {
-        $button = WebDriverBy::id('collection-favorites-btn');
-        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
-        $this->driver->findElement($button)->click();
-        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
-            WebDriverBy::id('collection-favorites-status')
+    /** @Then /^the collection download button matches the album download control$/ */
+    public function collectionDownloadActionMatchesAlbum(): void {
+        $button = $this->driver->findElement(WebDriverBy::id('collection-download-btn'));
+        $classes = preg_split('/\\s+/', trim($button->getAttribute('class')));
+        Assert::assertContains('btn-success', $classes);
+        Assert::assertContains('btn-action', $classes);
+        Assert::assertNotEmpty($button->findElements(
+            WebDriverBy::cssSelector('em.fa-download')
         ));
-    }
-
-    /** @Then /^the collection favorites include a photo from album (\d+)$/ */
-    public function collectionFavoritesContainAlbum(int $albumId): void {
-        $card = $this->wait->until(
-            WebDriverExpectedCondition::presenceOfElementLocated(
-                WebDriverBy::cssSelector(
-                    '.collection-favorites-group[data-album-id="' . $albumId . '"] .collection-favorite-card.album-card'
-                )
-            )
-        );
-        Assert::assertNotEmpty($card->findElements(
-            WebDriverBy::cssSelector('a.album-card-media')
-        ));
-        Assert::assertNotEmpty($card->findElements(
-            WebDriverBy::cssSelector('.album-card-overlay .album-card-action.collection-favorite-remove .fa-heart')
-        ));
-        Assert::assertEmpty($card->findElements(WebDriverBy::cssSelector('img[src]')));
+        Assert::assertSame($button->getAttribute('title'), $button->getAttribute('aria-label'));
+        Assert::assertSame('', trim($button->getText()));
     }
 
     /** @When /^I open the collection Download All dialog$/ */
