@@ -701,6 +701,131 @@ class AlbumCollectionApiTest extends TestCase {
         ));
     }
 
+    public function testCollectionDownloadPreviewValidatesAccessAndMethods(): void {
+        foreach (['get-collection-download-preview.php'] as $endpoint) {
+            $invalid = $this->http->request('GET', 'api/' . $endpoint . '?collection=98861', [
+                'cookies' => $this->role('admin'), 'http_errors' => false
+            ]);
+            self::assertSame(400, $invalid->getStatusCode(), $endpoint);
+            $guest = $this->http->request('GET', 'api/' . $endpoint . '?collection=98860', [
+                'http_errors' => false
+            ]);
+            self::assertSame(403, $guest->getStatusCode(), $endpoint);
+            $wrongMethod = $this->http->request('POST', 'api/' . $endpoint, [
+                'http_errors' => false
+            ]);
+            self::assertSame(405, $wrongMethod->getStatusCode(), $endpoint);
+        }
+    }
+
+    public function testCollectionDownloadPreviewHonorsMixedRightsWithoutExposingOriginalPaths(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Eligible', 1, '', '/albums/api-bimah/allowed.jpg', 400, 300, 1),
+                    (98862, 'Denied', 1, '', '/albums/api-party/denied.jpg', 400, 300, 1)"
+        );
+        $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('3', '98861', '*')"
+        );
+        try {
+            $response = $this->http->request('GET', 'api/get-collection-download-preview.php?collection=98860', [
+                'cookies' => $this->role('client')
+            ]);
+            self::assertSame(200, $response->getStatusCode());
+            $data = json_decode((string)$response->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(2, $data['total']);
+            self::assertSame(1, $data['eligible']);
+            self::assertSame([1, 0], array_map('intval', array_column($data['groups'], 'eligible')));
+            self::assertStringNotContainsString('/albums/', (string)$response->getBody());
+            self::assertStringNotContainsString('download_rights', (string)$response->getBody());
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '3' AND album = '98861'"
+            );
+            $this->sql->executeStatement('DELETE FROM albums_for_users WHERE user = 3 AND album = 98860');
+        }
+    }
+
+    public function testCollectionDownloadPreparationDeniesRequestsWithoutRightsAndInvalidTokens(): void {
+        $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
+        try {
+            $denied = $this->http->request('POST', 'api/prepare-collection-download.php', [
+                'cookies' => $this->role('client'),
+                'form_params' => ['collection' => 98860], 'http_errors' => false
+            ]);
+            self::assertSame(400, $denied->getStatusCode());
+            $wrongMethod = $this->http->request('GET', 'api/prepare-collection-download.php', [
+                'http_errors' => false
+            ]);
+            self::assertSame(405, $wrongMethod->getStatusCode());
+            $unknown = $this->http->request('GET',
+                'api/download-collection-file.php?token=' . str_repeat('a', 64),
+                ['http_errors' => false]
+            );
+            self::assertSame(404, $unknown->getStatusCode());
+        } finally {
+            $this->sql->executeStatement('DELETE FROM albums_for_users WHERE user = 3 AND album = 98860');
+        }
+    }
+
+    public function testCollectionArchiveRequiresCurrentRightsAndUsesSessionBoundPrivateZip(): void {
+        $folder = dirname(__DIR__, 2) . '/content/albums/api-bimah';
+        if (!is_dir($folder)) {
+            mkdir($folder, 0775, true);
+        }
+        $file = $folder . '/collection-api-test-98861.jpg';
+        file_put_contents($file, 'original-photo-bytes');
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Download test', 1, '', '/albums/api-bimah/collection-api-test-98861.jpg', 400, 300, 1)"
+        );
+        $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('3', '98861', '*')"
+        );
+        try {
+            $cookies = $this->role('client');
+            $prepared = $this->http->request('POST', 'api/prepare-collection-download.php', [
+                'cookies' => $cookies, 'form_params' => ['collection' => 98860],
+                'http_errors' => false
+            ]);
+            self::assertSame(200, $prepared->getStatusCode(), (string)$prepared->getBody());
+            $payload = json_decode((string)$prepared->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(1, $payload['count']);
+            self::assertMatchesRegularExpression(
+                '#^/api/download-collection-file.php\\?token=[a-f0-9]{64}$#',
+                $payload['url']
+            );
+            $download = $this->http->request('GET', ltrim($payload['url'], '/'), [
+                'cookies' => $cookies, 'http_errors' => false
+            ]);
+            self::assertSame(200, $download->getStatusCode());
+            self::assertSame('application/zip', $download->getHeaderLine('Content-Type'));
+            self::assertSame('PK', substr((string)$download->getBody(), 0, 2));
+            $replay = $this->http->request('GET', ltrim($payload['url'], '/'), [
+                'cookies' => $cookies, 'http_errors' => false
+            ]);
+            self::assertSame(404, $replay->getStatusCode());
+
+            $preparedAgain = $this->http->request('POST', 'api/prepare-collection-download.php', [
+                'cookies' => $cookies, 'form_params' => ['collection' => 98860],
+                'http_errors' => false
+            ]);
+            self::assertSame(200, $preparedAgain->getStatusCode());
+            $secondUrl = json_decode((string)$preparedAgain->getBody(), true, 512, JSON_THROW_ON_ERROR)['url'];
+            $this->sql->executeStatement("DELETE FROM download_rights WHERE user = '3' AND album = '98861'");
+            $revoked = $this->http->request('GET', ltrim($secondUrl, '/'), [
+                'cookies' => $cookies, 'http_errors' => false
+            ]);
+            self::assertSame(403, $revoked->getStatusCode());
+        } finally {
+            $this->sql->executeStatement("DELETE FROM download_rights WHERE user = '3' AND album = '98861'");
+            $this->sql->executeStatement('DELETE FROM albums_for_users WHERE user = 3 AND album = 98860');
+            unlink($file);
+        }
+    }
+
     public function testSelectedCoverCanBeClearedWithoutDeletingAnyPhoto(): void {
         $this->sql->executeStatement(
             "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)

@@ -75,3 +75,40 @@ Test implementation must precede each production slice; do not claim the feature
   access/order tests, API mutations and listing, Page/HTTP breadcrumb isolation,
   JS filtering/AJAX flows and a browser scenario that adds an existing child to
   another collection.
+
+## Collection downloads (#300)
+
+The collection page uses the shared album sticky breadcrumb utility. Its action
+bar offers **Download All**, with responsive wrapping.
+
+**Downloads:** `GET /api/get-collection-download-preview.php` reports how many
+images are eligible by gallery. Collection access alone does not grant
+download rights; each child/image uses its own explicit download rights,
+or an administrator/uploader's existing management privilege. Anonymous
+public grants must identify an album, not globally unlock all originals.
+`POST /api/prepare-collection-download.php` requires same-origin/CSRF
+protection and prepares only eligible originals in a ZIP outside the web
+document root. The one-use URL returned is bound to the browser session
+and its viewer identity. `GET /api/download-collection-file.php` rechecks
+the current membership and every selected image's rights/location before
+serving the ZIP. After a permission change, the user must prepare a new ZIP.
+Albums are grouped in the archive; identically named galleries have distinct
+folders and all filenames include their image IDs.
+
+Archive generation is deliberately bounded: no more than 1000 **eligible**
+images per download and 512 MiB per archive, at most eight pending archives
+and 1 GiB of queued ZIP content globally. A collection may contain 10,000+
+images: the preview still reports totals and per-album eligibility without
+fetching all original file paths. Only an archive that fits the limit is
+prepared. When too many images are eligible, the visitor must download
+individual galleries; a large view-only collection remains fully browsable.
+Private archives expire after 10 minutes, are removed after successful
+delivery, and use the existing delayed-cleanup shell mechanism to prevent
+abandoned downloads from accumulating. The site uses ZIP stored entries to
+avoid recompressing JPEGs.
+
+**Coverage and TDD:** Focused Jest and PHP integration/unit tests were authored
+before the stage 1–3 implementations. After shared helper extraction, album and
+collection suites run against the same sticky breadcrumb, download terms and
+archive cleanup helpers. API, HTTP Page and Behat scenarios cover authorized
+and denied user flows, including code-only download denial.

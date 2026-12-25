@@ -25,6 +25,18 @@ class DownloadArchiveUnitTest extends TestCase {
         self::assertStringStartsWith('Familyalbum ', basename($path));
     }
 
+    public function testCleanupCommandEscapesPathAndNormalizesDelay(): void {
+        $path = "../tmp/test's; dangerous.zip";
+        self::assertSame(
+            'sleep 60; rm -f -- ' . escapeshellarg($path),
+            DownloadArchive::cleanupCommand($path, 60)
+        );
+        self::assertSame(
+            'sleep 0; rm -f -- ' . escapeshellarg($path),
+            DownloadArchive::cleanupCommand($path, -1)
+        );
+    }
+
     public function testCommandStoresImagesAndEscapesEachPath(): void {
         $archive = '../tmp/Family album.zip';
         $images = [

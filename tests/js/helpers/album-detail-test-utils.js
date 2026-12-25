@@ -1,5 +1,5 @@
 const {createJQueryEnvironment} = require('./jquery-mock');
-const {loadBrowserScript} = require('./load-browser-script');
+const {loadBrowserScripts} = require('./load-browser-script');
 
 function createAlbumDetailContext(options = {}) {
     const environment = createJQueryEnvironment({
@@ -52,7 +52,7 @@ function createAlbumDetailContext(options = {}) {
         deleteImage() {}
     };
 
-    const context = loadBrowserScript('public/js/album.js', globals);
+    const context = loadBrowserScripts(['public/js/download-terms.js', 'public/js/album.js'], globals);
     windowObject.album = null;
 
     return {

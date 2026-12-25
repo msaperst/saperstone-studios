@@ -120,10 +120,11 @@ test('saving collection metadata on its page updates in place without requiring 
         id: 27, name: 'Family Event', description: 'Before',
         date: '', code: 'EVENT', owner: 1, shared: true, children: []
     }, 'admin');
-    environment.element('#edit-collection-name').val('Family Event');
-    environment.element('#edit-collection-description').val('After');
-    environment.element('#edit-collection-date').val('');
-    environment.element('#collection-code').val('EVENT');
+    const activeModal = '__dialog_modal_1__';
+    environment.element(activeModal + ' #edit-collection-name').val('Family Event');
+    environment.element(activeModal + ' #edit-collection-description').val('After');
+    environment.element(activeModal + ' #edit-collection-date').val('');
+    environment.element(activeModal + ' #collection-code').val('EVENT');
     environment.queuePost('/api/update-collection.php', {type: 'success', data: ''});
     const config = environment.dialogs.at(-1);
     const save = config.buttons.find(button => button.label === 'Save Details');
@@ -134,6 +135,26 @@ test('saving collection metadata on its page updates in place without requiring 
     assert.equal(environment.calls.post.at(-1).data.description, 'After');
     assert.equal(environment.calls.reload.length, 0);
     assert.equal(refreshes, 0);
+});
+
+test('collection saves use the active modal fields, not stale hidden copies', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    context.showEditCollectionDialog({
+        id: 27, name: 'Family Event', description: '', date: '',
+        code: '', owner: 1, shared: false, children: []
+    }, 'admin');
+    const config = environment.dialogs.at(-1);
+    const modal = '__dialog_modal_1__';
+    environment.element('#collection-code').val('STALECODE');
+    environment.element(modal + ' #edit-collection-name').val('Family Event');
+    environment.element(modal + ' #edit-collection-description').val('Updated');
+    environment.element(modal + ' #edit-collection-date').val('');
+    environment.element(modal + ' #collection-code').val('CURRENTCODE');
+    environment.queuePost('/api/update-collection.php', {type: 'success', data: ''});
+    const save = config.buttons.find(button => button.label === 'Save Details');
+    save.action.call(environment.createButton(), environment.createDialog());
+    assert.equal(environment.calls.post.at(-1).data.code, 'CURRENTCODE');
+    assert.equal(environment.calls.post.at(-1).data.description, 'Updated');
 });
 
 test('deleting a collection from its page navigates back to albums, never to a deleted URL', () => {
@@ -313,10 +334,11 @@ test('collection save updates visible collection details without reloading page'
         id: 27, name: 'Before', description: 'Old', date: '2026-01-01',
         owner: 1, shared: false, code: '', children: []
     }, 'admin');
-    environment.element('#edit-collection-name').val('After');
-    environment.element('#edit-collection-description').val('Updated description');
-    environment.element('#edit-collection-date').val('2026-10-30');
-    environment.element('#collection-code').val('');
+    const activeModal = '__dialog_modal_1__';
+    environment.element(activeModal + ' #edit-collection-name').val('After');
+    environment.element(activeModal + ' #edit-collection-description').val('Updated description');
+    environment.element(activeModal + ' #edit-collection-date').val('2026-10-30');
+    environment.element(activeModal + ' #collection-code').val('');
     environment.queuePost('/api/update-collection.php', {type: 'success', data: ''});
     const config = environment.dialogs.at(-1);
     const button = environment.createButton('__save__');

@@ -57,6 +57,67 @@ class AlbumCollectionsFeatureContext implements Context {
         }
     }
 
+    /**
+     * Large-collection browser fixture: metadata only, no thousands of
+     * actual image conversions. AlbumFeatureContext cleans these records.
+     * @Given /^album (\d+) contains (\d+) metadata-only photos$/
+     */
+    public function albumContainsManyMetadataPhotos(int $albumId, int $count): void {
+        Assert::assertGreaterThan(0, $count);
+        Assert::assertLessThanOrEqual(1200, $count);
+        $sql = new Sql();
+        try {
+            for ($start = 0; $start < $count; $start += 100) {
+                $values = [];
+                $params = [];
+                for ($i = $start; $i < min($start + 100, $count); ++$i) {
+                    $values[] = '(?, ?, ?, ?, ?, ?, ?, ?)';
+                    array_push($params, $albumId, 'Image ' . $i, $i, '',
+                        '/albums/sample-album/metadata-only-' . $albumId . '-' . $i . '.jpg',
+                        400, 300, 1);
+                }
+                $sql->executeStatement(
+                    'INSERT INTO album_images (album, title, sequence, caption, location, width, height, active) VALUES ' .
+                    implode(',', $values), $params
+                );
+            }
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    /** @Then /^the collection download button matches the album download control$/ */
+    public function collectionDownloadActionMatchesAlbum(): void {
+        $button = $this->driver->findElement(WebDriverBy::id('collection-download-btn'));
+        $classes = preg_split('/\\s+/', trim($button->getAttribute('class')));
+        Assert::assertContains('btn-success', $classes);
+        Assert::assertContains('btn-action', $classes);
+        Assert::assertNotEmpty($button->findElements(
+            WebDriverBy::cssSelector('em.fa-download')
+        ));
+        Assert::assertSame($button->getAttribute('title'), $button->getAttribute('aria-label'));
+        Assert::assertSame('', trim($button->getText()));
+    }
+
+    /** @When /^I open the collection Download All dialog$/ */
+    public function openCollectionDownloadDialog(): void {
+        $button = WebDriverBy::id('collection-download-btn');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::cssSelector('.collection-download-dialog')
+        ));
+    }
+
+    /** @Then /^the collection download dialog reports (\d+) of (\d+) photos permitted$/ */
+    public function collectionDownloadPermissionSummary(int $eligible, int $total): void {
+        $dialog = $this->driver->findElement(WebDriverBy::cssSelector('.collection-download-dialog'));
+        Assert::assertStringContainsString(
+            'You may download ' . $eligible . ' of ' . $total . ' photos',
+            $dialog->getText()
+        );
+    }
+
     /** @Given /^a collection named "([^"]+)" exists$/ */
     public function collectionExists(string $name): void {
         $this->createCollection($name, null);
@@ -779,18 +840,35 @@ class AlbumCollectionsFeatureContext implements Context {
     /** @When /^I set the new collection code to "([^"]+)"$/ */
     public function setNewCollectionCode(string $code): void {
         Assert::assertNotNull($this->newCollectionId);
-        $field = $this->driver->findElement(WebDriverBy::id('collection-code'));
+        // Earlier BootstrapDialog instances can remain in the DOM while
+        // transitioning; restrict the edit to the currently active dialog.
+        $dialog = $this->lastDialog();
+        $field = $dialog->findElement(WebDriverBy::id('collection-code'));
+        $this->wait->until(WebDriverExpectedCondition::visibilityOf($field));
         $field->clear();
         $field->sendKeys($code);
+        Assert::assertSame($code, $field->getAttribute('value'));
         $this->lastDialogButton('Save Details')->click();
+
+        // Fail with the actual UI/API error rather than a bare Selenium
+        // timeout, so an escaped regression is diagnosable in CI.
         $this->wait->until(function () use ($code) {
             $sql = new Sql();
             try {
                 $row = $sql->getRow('SELECT code FROM albums WHERE id = ?', [$this->newCollectionId]);
-                return $row !== null && $row['code'] === $code;
+                if ($row !== null && $row['code'] === $code) {
+                    return true;
+                }
             } finally {
                 $sql->disconnect();
             }
+            $errors = $this->driver->findElements(
+                WebDriverBy::cssSelector('.bootstrap-dialog.modal.in .alert-danger')
+            );
+            if ($errors !== []) {
+                Assert::fail('Collection code save failed: ' . $errors[0]->getText());
+            }
+            return false;
         });
     }
 

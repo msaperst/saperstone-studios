@@ -1140,7 +1140,7 @@ function downloadImages(album, what) {
     BootstrapDialog.show({
         draggable: true,
         title: 'Terms Of Service',
-        message: '<em class="fa fa-exclamation-triangle"></em> By downloading the selected files, you are agreeing to the right to copy, display, reproduce, enlarge and distribute said photographs taken by the Photographer in connection with the Services and in connection with the publication known as Saperstone Studios for personal use, and any reprints or reproductions, or excerpts thereof; all other rights are expressly reserved by and to Photographer.<br/><br/>While usage in accordance with above policies of selected files on public social media sites and personal websites for non-profit purposes is acceptable, any use of selected files in any publication, display, exhibit or paid medium are not permitted without express consent from Photographer.<br/><br/>Please note that only images you have expressly purchased rights to will be downloaded, even if additional images were selected for this download.',
+        message: downloadTermsMessage(),
         buttons: [{
             icon: 'glyphicon glyphicon-download-alt',
             label: ' Download',

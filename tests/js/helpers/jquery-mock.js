@@ -168,6 +168,10 @@ class MockElement {
         return this;
     }
 
+    outerHeight() {
+        return this.heightValue;
+    }
+
     height(value) {
         if (value === undefined) {
             return this.heightValue;
