@@ -1184,7 +1184,11 @@ function downloadImages(album, what) {
                     album: album,
                     what: what
                 }, "json").done(function (data) {
-                    data = jQuery.parseJSON(data);
+                    try {
+                        data = typeof data === 'string' ? JSON.parse(data) : data;
+                    } catch (error) {
+                        data = {};
+                    }
                     if (data.hasOwnProperty('message')) {
                         var emailAlert = $('<div>').attr('id', 'download-email-address-alert').addClass('alert alert-info');
                         var closeLink = $('<a>').attr('href', '#').attr('data-dismiss', 'alert')
