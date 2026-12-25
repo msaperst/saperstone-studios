@@ -100,7 +100,8 @@ function showCollectionFavorites() {
                                 .attr('title', 'Remove favorite')
                                 .attr('aria-label', 'Remove favorite from ' + group.name)
                                 .addClass('album-card-action collection-favorite-remove')
-                                .append($('<em>').addClass('fa fa-heart error').attr('aria-hidden', 'true'))                                .on('click', function () {
+                                .append($('<em>').addClass('fa fa-heart error').attr('aria-hidden', 'true'))
+                                .on('click', function () {
                                     const button = $(this);
                                     button.prop('disabled', true);
                                     $.post('/api/unset-favorite.php', {
