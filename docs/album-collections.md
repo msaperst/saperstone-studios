@@ -123,3 +123,20 @@ existing album download endpoint remains authoritative for actual delivery.
 Album and collection dialogs share license text, the "eligible of total"
 summary wording and explicit terms acceptance. This UI change does **not**
 grant new rights or replace the legacy album ZIP/email workflow.
+
+### Intentional archive differences
+- **Individual albums** still use `download-selected-images.php` and the
+  existing ZIP publishing flow. For more than 100 originals, the job runs
+  asynchronously and offers an **email notification with a ready-download
+  link**; existing download history and email notifications remain intact.
+- **Collections** build bounded ZIP archives outside the public document root.
+  These use a 1,000-image/512-MiB limit, session-bound one-use tokens,
+  authorization rechecks when serving, and expiry/cleanup. Oversized
+  collections direct visitors to download individual albums.
+- Both dialogs summarize **current** entitlements; the server checks again
+  when it handles the download. A preview is not a permanent grant.
+- Automated coverage protects the album email-link workflow, collection
+  private ZIP/token lifecycle, and the download rights/preview contract across
+  guest, public, client, admin, uploader, and individual-image grants.
+- Download API errors are rendered as text instead of HTML to avoid executing
+  untrusted response content.
