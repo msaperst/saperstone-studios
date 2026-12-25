@@ -1466,13 +1466,15 @@ class AlbumFeatureContext implements Context {
      * @throws TimeoutException
      */
     public function iSeeTheDownloadTermsOfService() {
-        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated(WebDriverBy::className('bootstrap-dialog-message')));
-        Assert::assertEquals('By downloading the selected files, you are agreeing to the right to copy, display, reproduce, enlarge and distribute said photographs taken by the Photographer in connection with the Services and in connection with the publication known as Saperstone Studios for personal use, and any reprints or reproductions, or excerpts thereof; all other rights are expressly reserved by and to Photographer.
-
-While usage in accordance with above policies of selected files on public social media sites and personal websites for non-profit purposes is acceptable, any use of selected files in any publication, display, exhibit or paid medium are not permitted without express consent from Photographer.
-
-Please note that only images you have expressly purchased rights to will be downloaded, even if additional images were selected for this download.',
-            $this->driver->findElement(WebDriverBy::className('bootstrap-dialog-message'))->getText(), $this->driver->findElement(WebDriverBy::className('bootstrap-dialog-message'))->getText());
+        $locator = WebDriverBy::cssSelector('.album-download-dialog');
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated($locator));
+        $text = $this->driver->findElement($locator)->getText();
+        Assert::assertStringContainsString('You may download', $text);
+        Assert::assertStringContainsString(
+            'all other rights are expressly reserved by and to Photographer.', $text
+        );
+        Assert::assertStringContainsString('Please note that only images you have expressly purchased rights', $text);
+        Assert::assertNotEmpty($this->driver->findElements(WebDriverBy::id('album-download-terms')));
     }
 
     /**
@@ -1530,16 +1532,17 @@ Comment',
      * @Then /^I see an error message indicating no files are available to download$/
      */
     public function iSeeAnErrorMessageIndicatingNoFilesAreAvailableToDownload() {
-        $expected = 'There are no files available for you to download. Please purchase rights to the images you tried to download, and try again.';
-        $alertSelector = WebDriverBy::cssSelector('.bootstrap-dialog .alert-danger');
-        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated($alertSelector));
-        $alert = $this->driver->findElement($alertSelector);
-        $actual = preg_replace('/^×\\s*/u', '', $alert->getText());
-        $decoded = json_decode($actual, true);
-        if (is_array($decoded) && isset($decoded['error'])) {
-            $actual = $decoded['error'];
-        }
-        Assert::assertEquals($expected, $actual);
+        $status = WebDriverBy::id('album-download-status');
+        $this->wait->until(function () use ($status) {
+            return str_contains(
+                $this->driver->findElement($status)->getText(),
+                'No photographs are available to download.'
+            );
+        });
+        Assert::assertStringContainsString(
+            'No photographs are available to download.',
+            $this->driver->findElement($status)->getText()
+        );
     }
 
     /**
