@@ -115,3 +115,14 @@ before the stage 1–3 implementations. After shared helper extraction, album an
 collection suites run against the same sticky breadcrumb, download terms and
 archive cleanup helpers. API, HTTP Page and Behat scenarios cover authorized
 and denied user flows, including code-only download denial.
+
+## Consistent download dialogs (#310)
+
+The album download dialog previews the **selected** photo count and the
+number currently eligible under the album's existing individual/public rights.
+`GET /api/get-album-download-preview.php` returns counts only, never original
+paths; it supports all photos, favorites and a single photo sequence. The
+existing album download endpoint remains authoritative for actual delivery.
+Album and collection dialogs share license text, the "eligible of total"
+summary wording and explicit terms acceptance. This UI change does **not**
+grant new rights or replace the legacy album ZIP/email workflow.
