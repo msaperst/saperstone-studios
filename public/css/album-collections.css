@@ -39,25 +39,40 @@
     margin-left: 6px;
 }
 
-/* Collection-wide favorites use the same protected CSS-background approach
-   as album thumbnails. No full-size originals are placed in image src. */
+/* Reuse the album gallery's image cards, hover overlay and heart actions
+   rather than inventing a second square-thumbnail visual language. */
+.collection-favorites-modal {
+    max-height: 75vh;
+    overflow-y: auto;
+}
+.collection-favorites-group {
+    margin-bottom: 28px;
+}
+.collection-favorites-group h4 {
+    margin: 18px 0 12px;
+}
 .collection-favorites-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 12px;
 }
-.collection-favorite-card a { display: flex; flex-direction: column; gap: 6px; }
-.collection-favorite-cover {
-    display: block;
-    aspect-ratio: 1 / 1;
-    background: #eee center / cover no-repeat;
-    border-radius: 4px;
+.collection-favorite-card {
+    aspect-ratio: 4 / 3;
+    min-width: 0;
 }
-.collection-favorite-card .btn { margin-top: 5px; }
-.collection-favorites-group { margin-bottom: 24px; }
-.collection-favorites-modal { max-height: 65vh; overflow-y: auto; }
-@media (max-width: 480px) {
-    .collection-favorites-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.collection-favorite-card .album-card-overlay {
+    pointer-events: none;
+}
+.collection-favorite-card .collection-favorite-remove {
+    pointer-events: auto;
+}
+.collection-favorite-card .album-card-media {
+    text-decoration: none;
+}
+@media (max-width: 767px) {
+    .collection-favorites-grid {
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    }
 }
 
 /* Preserve the album breadcrumb's fixed-position behavior while allowing
