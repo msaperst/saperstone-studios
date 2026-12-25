@@ -45,14 +45,6 @@ $date = $collection->getDataArray()['date'];
                 <?php if ($user->isLoggedIn()) { ?><li><a href="index.php">Albums</a></li><?php } ?>
                 <li class="active" id="collection-breadcrumb-name"><?php echo $collectionName; ?></li>
                 <li class="no-before pull-right">
-                    <button id="collection-favorites-btn" type="button" class="btn btn-xs btn-success"
-                            data-collection-id="<?php echo (int)$collection->getId(); ?>"
-                            title="View favorites across this collection"
-                            aria-label="View favorites across this collection">
-                        <em class="fa fa-heart error" aria-hidden="true"></em>
-                    </button>
-                </li>
-                <li class="no-before pull-right">
                     <button id="collection-download-btn" type="button" class="btn btn-xs btn-action btn-success"
                             data-collection-id="<?php echo (int)$collection->getId(); ?>"
                             title="Download permitted images from this collection"
