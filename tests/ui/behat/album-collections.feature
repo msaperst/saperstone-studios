@@ -238,6 +238,13 @@ Feature: Organizational parent and child albums
     Then album 99999 remains a child of both collections
 
 
+  Scenario: Collection action buttons match album icon styling
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And a collection named "Mitzvah" exists
+    When I am on the "user/collection.php?collection=98875" page
+    Then the collection action buttons match the album favorites and download controls
+
   Scenario: Favorites aggregate selections from child albums
     Given an enabled admin user account exists
     And I am logged in with saved credentials
