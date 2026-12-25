@@ -121,9 +121,20 @@ class AlbumCollectionsFeatureContext implements Context {
 
     /** @Then /^the collection favorites include a photo from album (\d+)$/ */
     public function collectionFavoritesContainAlbum(int $albumId): void {
-        $this->wait->until(WebDriverExpectedCondition::presenceOfElementLocated(
-            WebDriverBy::cssSelector('.collection-favorites-group[data-album-id="' . $albumId . '"] .collection-favorite-card')
+        $card = $this->wait->until(
+            WebDriverExpectedCondition::presenceOfElementLocated(
+                WebDriverBy::cssSelector(
+                    '.collection-favorites-group[data-album-id="' . $albumId . '"] .collection-favorite-card.album-card'
+                )
+            )
+        );
+        Assert::assertNotEmpty($card->findElements(
+            WebDriverBy::cssSelector('a.album-card-media')
         ));
+        Assert::assertNotEmpty($card->findElements(
+            WebDriverBy::cssSelector('.album-card-overlay .album-card-action.collection-favorite-remove .fa-heart')
+        ));
+        Assert::assertEmpty($card->findElements(WebDriverBy::cssSelector('img[src]')));
     }
 
     /** @When /^I open the collection Download All dialog$/ */
