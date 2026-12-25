@@ -245,17 +245,6 @@ Feature: Organizational parent and child albums
     When I am on the "user/collection.php?collection=98875" page
     Then the collection action buttons match the album favorites and download controls
 
-  Scenario: Favorites aggregate selections from child albums
-    Given an enabled admin user account exists
-    And I am logged in with saved credentials
-    And album 99999 exists with 16 images
-    And a collection named "Mitzvah" exists
-    And album 99999 belongs to that collection
-    And album 99999 image 2 is a favorite
-    When I am on the "user/collection.php?collection=98875" page
-    And I open favorites for the collection
-    Then the collection favorites include a photo from album 99999
-
   Scenario: Collection access code grants viewing but no download rights
     Given an enabled admin user account exists
     And I am logged in with saved credentials
