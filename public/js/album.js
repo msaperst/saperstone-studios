@@ -1137,15 +1137,42 @@ function unsetFavorite() {
 }
 
 function downloadImages(album, what) {
-    BootstrapDialog.show({
+    $.get('/api/get-album-download-preview.php', {album: album, what: what}, null, 'json')
+        .done(function (preview) {
+            if (!preview || !Number.isInteger(preview.total) ||
+                !Number.isInteger(preview.eligible) || preview.eligible > preview.total ||
+                preview.total < 0 || preview.eligible < 0) {
+                BootstrapDialog.alert('Unable to check available downloads.');
+                return;
+            }
+            BootstrapDialog.show({
         draggable: true,
-        title: 'Terms Of Service',
-        message: downloadTermsMessage(),
+        title: 'Download Photos',
+        message: function () {
+            return $('<div>').addClass('album-download-dialog')
+                .append($('<p>').text(downloadPermissionSummary(preview,
+                    what === 'all' ? 'album' : 'selected')))
+                .append($('<p>').text('Photos without download rights will not be included.'))
+                .append($('<p>').addClass('album-download-terms-text').html(downloadTermsMessage()))
+                .append($('<label>').append($('<input>').attr({
+                    id: 'album-download-terms', type: 'checkbox'
+                })).append($('<span>').text(' I agree to the photography download terms.')))
+                .append($('<p>').attr('id', 'album-download-status')
+                    .attr('role', 'status').addClass('help-block'));
+        },
         buttons: [{
             icon: 'glyphicon glyphicon-download-alt',
             label: ' Download',
             cssClass: 'btn-success',
             action: function (dialogInItself) {
+                if (preview.eligible === 0) {
+                    $('#album-download-status').text('No photographs are available to download.');
+                    return;
+                }
+                if (!$('#album-download-terms').prop('checked')) {
+                    $('#album-download-status').text('Please accept the download terms.');
+                    return;
+                }
                 let $button = this; // 'this' here is a jQuery object that wrapping the <button> DOM element.
                 let modal = $button.closest('.modal-content');
                 modal.find('.bootstrap-dialog-body').append('<div id="compressing-download" class="alert alert-info"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>We are compressing your images for download. They should automatically start downloading shortly.</div>');
@@ -1196,12 +1223,20 @@ function downloadImages(album, what) {
                 });
             }
         }, {
-            label: 'Close',
+            label: 'Cancel',
             action: function (dialogInItself) {
                 dialogInItself.close();
             }
-        }]
-    });
+        }],
+        onshown: function () {
+            if (preview.eligible === 0) {
+                $('#album-download-status').text('No photographs are available to download.');
+            }
+        }
+            });
+        }).fail(function () {
+            BootstrapDialog.alert('Unable to check available downloads.');
+        });
 }
 
 function submitDownloadEmail(file) {
