@@ -91,11 +91,17 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
         file_put_contents($source, 'original bytes');
         try {
             $target = $root . '/not-created.zip';
-            $this->expectException(\RuntimeException::class);
-            $this->expectExceptionMessage('Unable to create archive');
-            CollectionDownloadArchive::createFromFiles($target, [
-                ['source' => $source, 'entry' => 'Album/5.jpg']
-            ]);
+            try {
+                CollectionDownloadArchive::createFromFiles($target, [
+                    ['source' => $source, 'entry' => 'Album/5.jpg']
+                ]);
+                self::fail('Archive unexpectedly published to missing directory');
+            } catch (\RuntimeException $exception) {
+                self::assertContains($exception->getMessage(), [
+                    'Unable to create archive', 'Archive creation failed'
+                ]);
+                self::assertFileDoesNotExist($target);
+            }
         } finally {
             unlink($source);
             self::assertDirectoryDoesNotExist($root);
