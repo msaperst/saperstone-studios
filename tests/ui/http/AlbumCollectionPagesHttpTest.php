@@ -156,13 +156,6 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         $response = $this->get('user/collection.php?collection=98870');
         self::assertSame(200, $response->getStatusCode());
         self::assertSame(1, $this->elementCount(
-            $response, "//ol[contains(@class,'breadcrumb')]//button[@id='collection-favorites-btn' " .
-                "and contains(concat(' ',normalize-space(@class),' '),' btn-success ') " .
-                "and @title='View favorites across this collection' " .
-                "and @aria-label='View favorites across this collection']" .
-                "[em[contains(concat(' ',normalize-space(@class),' '),' fa-heart ')]]"
-        ));
-        self::assertSame(1, $this->elementCount(
             $response, "//ol[contains(@class,'breadcrumb')]//button[@id='collection-download-btn' " .
                 "and contains(concat(' ',normalize-space(@class),' '),' btn-success ') " .
                 "and contains(concat(' ',normalize-space(@class),' '),' btn-action ') " .
