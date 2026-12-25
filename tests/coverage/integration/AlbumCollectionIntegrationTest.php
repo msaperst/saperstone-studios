@@ -4,7 +4,6 @@ namespace coverage\integration;
 
 use Album;
 use AlbumException;
-use CollectionFavorites;
 use CollectionDownloads;
 use User;
 use BadAlbumException;
