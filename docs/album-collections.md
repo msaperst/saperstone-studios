@@ -76,19 +76,10 @@ Test implementation must precede each production slice; do not claim the feature
   JS filtering/AJAX flows and a browser scenario that adds an existing child to
   another collection.
 
-## Collection favorites and downloads (#293, #300)
+## Collection downloads (#300)
 
 The collection page uses the shared album sticky breadcrumb utility. Its action
-bar offers **Favorites** and **Download All**, with responsive wrapping.
-
-**Favorites:** The favorite belongs to the original album/image/viewer (including
-the existing guest identity), not to a collection. The collection view joins
-current memberships and existing favorite records, paginates 60 at a time,
-groups by gallery and links back to the original album viewer. Removing a
-gallery from a collection removes its favorites only from this projection.
-The AJAX endpoint `GET /api/get-collection-favorites.php` returns only
-a viewer's accessible current collection favorites. Thumbnails remain
-protected CSS backgrounds; original image URLs are never placed in img src.
+bar offers **Download All**, with responsive wrapping.
 
 **Downloads:** `GET /api/get-collection-download-preview.php` reports how many
 images are eligible by gallery. Collection access alone does not grant
@@ -111,8 +102,6 @@ images: the preview still reports totals and per-album eligibility without
 fetching all original file paths. Only an archive that fits the limit is
 prepared. When too many images are eligible, the visitor must download
 individual galleries; a large view-only collection remains fully browsable.
-The favorite dialog loads 24 records per request, prefers existing protected
-400px thumbnails, and uses the composite index on active album images.
 Private archives expire after 10 minutes, are removed after successful
 delivery, and use the existing delayed-cleanup shell mechanism to prevent
 abandoned downloads from accumulating. The site uses ZIP stored entries to
@@ -122,4 +111,4 @@ avoid recompressing JPEGs.
 before the stage 1–3 implementations. After shared helper extraction, album and
 collection suites run against the same sticky breadcrumb, download terms and
 archive cleanup helpers. API, HTTP Page and Behat scenarios cover authorized
-and denied user flows, favorites aggregation and code-only download denial.
+and denied user flows, including code-only download denial.
