@@ -44,6 +44,7 @@ function showCollectionFavorites() {
     BootstrapDialog.show({
         title: 'Collection Favorites',
         draggable: true,
+        size: BootstrapDialog.SIZE_WIDE,
         message: function () {
             return $('<div>').addClass('collection-favorites-modal')
                 .append($('<p>').attr('id', 'collection-favorites-status').attr('role', 'status'))
@@ -76,24 +77,30 @@ function showCollectionFavorites() {
                             $('#collection-favorites-groups').append(wrapper);
                         }
                         group.images.forEach(image => {
-                            const card = $('<div>').addClass('collection-favorite-card')
-                                .attr('data-image-id', image.imageId);
-                            const link = $('<a>').attr('href', '/user/album.php?album=' +
-                                group.albumId + '#' + encodeURIComponent(image.sequence))
+                            // Mirror the existing album photo grid: image fills the
+                            // card and the favorite action sits in its overlay.
+                            const card = $('<div>').addClass('album-card collection-favorite-card is-loaded')
+                                .attr('data-image-id', image.imageId)
+                                .attr('data-loaded', '1');
+                            const link = $('<a>').addClass('album-card-media')
+                                .attr('href', '/user/album.php?album=' +
+                                    group.albumId + '#' + encodeURIComponent(image.sequence))
                                 .attr('aria-label', 'View photo ' + image.sequence + ' in ' + group.name);
-                            const thumb = $('<span>').addClass('collection-favorite-cover')
-                                .attr('role', 'img')
-                                .attr('aria-label', image.title || 'Favorite photo');
                             if (image.thumbnail || image.location) {
-                                // Prefer the protected 400px derivative, as in album galleries.
+                                // Keep protected originals out of img src.
                                 const safeUrl = String(image.thumbnail || image.location).replace(/[\\"\r\n]/g, '');
-                                thumb.css('background-image', 'url("' + safeUrl + '")');
+                                link.css('background-image', 'url("' + safeUrl + '")');
                             }
-                            link.append(thumb).append($('<span>').text(image.title || ('Photo ' + image.sequence)));
+                            const overlay = $('<div>').addClass('album-card-overlay collection-favorite-overlay');
+                            const meta = $('<div>').addClass('album-card-meta')
+                                .append($('<strong>').text(group.name))
+                                .append($('<span>').text(image.title || ('Photo ' + image.sequence)));
+                            const actions = $('<div>').addClass('album-card-actions');
                             const remove = $('<button>').attr('type', 'button')
-                                .addClass('btn btn-default btn-xs')
-                                .text('Remove favorite')
-                                .on('click', function () {
+                                .attr('title', 'Remove favorite')
+                                .attr('aria-label', 'Remove favorite from ' + group.name)
+                                .addClass('album-card-action collection-favorite-remove')
+                                .append($('<em>').addClass('fa fa-heart error').attr('aria-hidden', 'true'))                                .on('click', function () {
                                     const button = $(this);
                                     button.prop('disabled', true);
                                     $.post('/api/unset-favorite.php', {
@@ -112,7 +119,9 @@ function showCollectionFavorites() {
                                         button.prop('disabled', false);
                                     });
                                 });
-                            card.append(link).append(remove);
+                            actions.append(remove);
+                            overlay.append(meta).append(actions);
+                            card.append(link).append(overlay);
                             wrapper.find('.collection-favorites-grid').append(card);
                         });
                     });
