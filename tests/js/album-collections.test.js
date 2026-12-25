@@ -271,8 +271,10 @@ test('removing a collection favorite updates its page and paginated offset', () 
     );
     const card = grid.appended[0];
     assert.ok(card);
-    const remove = card.appended[1];
-    assert.equal(remove.text(), 'Remove favorite');
+    const remove = card.appended[1].appended[1].appended[0];
+    assert.equal(remove.attr('title'), 'Remove favorite');
+    assert.equal(remove.hasClass('album-card-action'), true);
+    assert.equal(remove.appended[0].hasClass('fa-heart'), true);
     environment.queuePost('/api/unset-favorite.php', {type: 'success', data: ''});
     remove.trigger('click');
     assert.deepEqual(JSON.parse(JSON.stringify(environment.calls.post.at(-1))), {
@@ -288,6 +290,39 @@ test('removing a collection favorite updates its page and paginated offset', () 
     });
     environment.element('#collection-favorites-more').trigger('click');
     assert.equal(environment.calls.get.at(-1).data.offset, 0);
+});
+
+test('collection favorite cards reuse the album image, overlay and protected backgrounds', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-favorites-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-favorites.php', {
+        type: 'success', data: {hasMore: false, images: [{
+            albumId: 12, albumName: 'Reception', imageId: 91, sequence: 3,
+            title: 'First dance', thumbnail: '/albums/reception/thumbs/400/photo.jpg'
+        }]}
+    });
+    context.showCollectionFavorites();
+    const dialog = environment.dialogs.at(-1);
+    dialog.message();
+    dialog.onshown();
+
+    const grid = environment.element(
+        '#collection-favorites-groups .collection-favorites-group[data-album-id="12"] .collection-favorites-grid'
+    );
+    const card = grid.appended[0];
+    assert.equal(card.hasClass('album-card'), true);
+    assert.equal(card.attr('data-loaded'), '1');
+    const link = card.appended[0];
+    const overlay = card.appended[1];
+    assert.equal(link.hasClass('album-card-media'), true);
+    assert.equal(link.attr('href'), '/user/album.php?album=12#3');
+    assert.equal(link.css('background-image'), 'url("/albums/reception/thumbs/400/photo.jpg")');
+    assert.equal(link.attr('src'), undefined);
+    assert.equal(overlay.hasClass('album-card-overlay'), true);
+    assert.equal(overlay.appended[0].hasClass('album-card-meta'), true);
+    assert.equal(overlay.appended[0].appended[1].text(), 'First dance');
+    assert.equal(overlay.appended[1].appended[0].attr('aria-label'),
+        'Remove favorite from Reception');
 });
 
 test('failed collection favorite removal preserves card and reports failure', () => {
@@ -306,7 +341,7 @@ test('failed collection favorite removal preserves card and reports failure', ()
         '#collection-favorites-groups .collection-favorites-group[data-album-id="12"] .collection-favorites-grid'
     );
     const card = grid.appended[0];
-    const remove = card.appended[1];
+    const remove = card.appended[1].appended[1].appended[0];
     environment.queuePost('/api/unset-favorite.php', {type: 'failure'});
     remove.trigger('click');
     assert.equal(card.removed, false);
