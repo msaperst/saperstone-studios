@@ -99,6 +99,40 @@ class AlbumCollectionsFeatureContext implements Context {
         Assert::assertSame('', trim($button->getText()));
     }
 
+    /** @When /^I open the album Download All dialog$/ */
+    public function openAlbumDownloadDialog(): void {
+        $button = WebDriverBy::id('downloadable-all-btn');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::cssSelector('.album-download-dialog')
+        ));
+    }
+
+    /** @Then /^the album download dialog reports (\\d+) of (\\d+) photos permitted$/ */
+    public function albumDownloadPermissionSummary(int $eligible, int $total): void {
+        $dialog = $this->driver->findElement(WebDriverBy::cssSelector('.album-download-dialog'));
+        Assert::assertStringContainsString(
+            'You may download ' . $eligible . ' of ' . $total . ' photos',
+            $dialog->getText()
+        );
+    }
+
+    /** @Then /^album download requires acceptance of the license terms$/ */
+    public function albumDownloadRequiresTerms(): void {
+        $terms = $this->driver->findElement(WebDriverBy::id('album-download-terms'));
+        Assert::assertFalse($terms->isSelected());
+        $dialog = $this->lastDialog();
+        $this->lastDialogButton('Download')->click();
+        $this->wait->until(function () {
+            return str_contains(
+                $this->driver->findElement(WebDriverBy::id('album-download-status'))->getText(),
+                'Please accept the download terms.'
+            );
+        });
+        Assert::assertFalse($terms->isSelected());
+    }
+
     /** @When /^I open the collection Download All dialog$/ */
     public function openCollectionDownloadDialog(): void {
         $button = WebDriverBy::id('collection-download-btn');
