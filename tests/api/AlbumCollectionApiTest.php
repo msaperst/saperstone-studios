@@ -797,6 +797,41 @@ class AlbumCollectionApiTest extends TestCase {
         }
     }
 
+    public function testAlbumPreviewZeroEligibleAgreesWithLegacyDownloadRejection(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Unlicensed', 1, '', '/albums/api-bimah/unlicensed.jpg', 400, 300, 1)"
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO albums_for_users (user, album) VALUES (3, 98860)'
+        );
+        try {
+            $cookies = $this->role('client');
+            $preview = $this->http->request('GET',
+                'api/get-album-download-preview.php?album=98861&what=all',
+                ['cookies' => $cookies]
+            );
+            self::assertSame(200, $preview->getStatusCode());
+            self::assertSame(['total' => 1, 'eligible' => 0],
+                json_decode((string)$preview->getBody(), true, 512, JSON_THROW_ON_ERROR));
+
+            $actualDownload = $this->http->request('POST',
+                'api/download-selected-images.php', [
+                    'cookies' => $cookies,
+                    'form_params' => ['album' => 98861, 'what' => 'all'],
+                    'http_errors' => false
+                ]
+            );
+            self::assertSame(400, $actualDownload->getStatusCode());
+            self::assertStringContainsString('no files available',
+                strtolower((string)$actualDownload->getBody()));
+        } finally {
+            $this->sql->executeStatement(
+                'DELETE FROM albums_for_users WHERE user = 3 AND album = 98860'
+            );
+        }
+    }
+
     public function testAlbumDownloadPreviewRejectsUnauthorizedOrMalformedSelections(): void {
         $denied = $this->http->request('GET',
             'api/get-album-download-preview.php?album=98861&what=all', ['http_errors' => false]);
