@@ -62,6 +62,8 @@ class AlbumCollectionIntegrationTest extends TestCase {
     }
 
     public function testCollectionDownloadPreviewIncludesOnlyPerImageAuthorizedChildren(): void {
+        // Viewing and download rights are independent; establish both explicitly.
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
         $this->sql->executeStatement(
             "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
              VALUES (98882, 'Party photo', 1, '', '/albums/test-party/party.jpeg', 400, 300, 1)"
