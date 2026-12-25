@@ -99,6 +99,47 @@ class AlbumCollectionsFeatureContext implements Context {
         Assert::assertSame('', trim($button->getText()));
     }
 
+    /** @Then /^I can scroll a collection to the footer without a sticky breadcrumb jump$/ */
+    public function collectionScrollRemainsStable(): void {
+        // Force a *short* scrollable page independent of the CI browser size.
+        // The old fixed-position implementation removed ~60px of content,
+        // clamped scrollY, and oscillated around the sticky threshold.
+        $this->driver->executeScript(<<<'JS'
+            const content = document.querySelector('.page-content');
+            content.style.minHeight = (window.innerHeight + 180) + 'px';
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            JS);
+
+        $this->wait->until(function () {
+            return (bool)$this->driver->executeScript(<<<'JS'
+                const crumb = document.querySelector('.collection-breadcrumb');
+                const placeholder = document.querySelector('.breadcrumb-sticky-placeholder');
+                const max = document.documentElement.scrollHeight - window.innerHeight;
+                return crumb.classList.contains('breadcrumb-fixed') &&
+                    placeholder && placeholder.getBoundingClientRect().height > 0 &&
+                    max > 0 && Math.abs(window.scrollY - max) <= 2;
+                JS);
+        });
+
+        for ($i = 0; $i < 3; ++$i) {
+            $state = $this->driver->executeScript(<<<'JS'
+                const crumb = document.querySelector('.collection-breadcrumb');
+                const placeholder = document.querySelector('.breadcrumb-sticky-placeholder');
+                window.scrollTo(0, document.documentElement.scrollHeight);
+                return {
+                    reachedBottom: Math.abs(window.scrollY -
+                        (document.documentElement.scrollHeight - window.innerHeight)) <= 2,
+                    stable: crumb.classList.contains('breadcrumb-fixed') &&
+                        placeholder.getBoundingClientRect().height > 0,
+                    logoHidden: getComputedStyle(document.getElementById('nav-logo-link-1')).display === 'none'
+                };
+                JS);
+            Assert::assertTrue($state['reachedBottom'], 'The footer must remain scrollable.');
+            Assert::assertTrue($state['stable'], 'Breadcrumb must not toggle at the page end.');
+            Assert::assertTrue($state['logoHidden'], 'Large navbar logo must retract.');
+        }
+    }
+
     /** @When /^I open the collection Download All dialog$/ */
     public function openCollectionDownloadDialog(): void {
         $button = WebDriverBy::id('collection-download-btn');
