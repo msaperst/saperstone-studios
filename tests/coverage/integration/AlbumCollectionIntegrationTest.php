@@ -130,6 +130,83 @@ class AlbumCollectionIntegrationTest extends TestCase {
         }
     }
 
+    public function testAlbumPreviewMatchesLegacyDownloadRightsMatrix(): void {
+        // Mirrors the grant selection in download-selected-images.php:
+        // signed-in per-user wildcard and image grants, album-specific public
+        // grants, admin bypass, and no implicit uploader entitlement.
+        $_COOKIE['searched'] = json_encode([98881 => hash('sha256', 'albumBIMAH98881')]);
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98881, 'Second', 2, '', '/albums/test-bimah/second.jpeg', 400, 300, 1)"
+        );
+        $images = $this->sql->getRows(
+            'SELECT id FROM album_images WHERE album = 98881 ORDER BY sequence'
+        );
+        $album = Album::withId(98881);
+        $guest = User::fromSystem();
+
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('0', '*', '*')"
+        );
+        try {
+            // Public global wildcard is intentionally ignored by the legacy
+            // endpoint. It does not authorize anonymous downloads.
+            self::assertSame(['total' => 2, 'eligible' => 0],
+                \AlbumDownloadPreview::forViewer($album, $guest, 'all'));
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '0' AND album = '*'"
+            );
+        }
+
+        $this->sql->executeStatement(
+            'INSERT INTO download_rights (user, album, image) VALUES (?, ?, ?)',
+            ['0', '98881', (string)$images[0]['id']]
+        );
+        try {
+            self::assertSame(['total' => 2, 'eligible' => 1],
+                \AlbumDownloadPreview::forViewer($album, $guest, 'all'));
+            self::assertSame(['total' => 1, 'eligible' => 1],
+                \AlbumDownloadPreview::forViewer($album, $guest, '1'));
+            self::assertSame(['total' => 1, 'eligible' => 0],
+                \AlbumDownloadPreview::forViewer($album, $guest, '2'));
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '0' AND album = '98881'"
+            );
+        }
+
+        $_SESSION['hash'] = '5510b5e6fffd897c234cafe499f76146';
+        $client = User::fromSystem();
+        $this->sql->executeStatement(
+            "INSERT INTO albums_for_users (user, album) VALUES (3, 98880)"
+        );
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('3', '*', '*')"
+        );
+        try {
+            self::assertSame(['total' => 2, 'eligible' => 2],
+                \AlbumDownloadPreview::forViewer($album, $client, 'all'));
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '3' AND album = '*'"
+            );
+            $this->sql->executeStatement(
+                "DELETE FROM albums_for_users WHERE user = 3 AND album = 98880"
+            );
+        }
+
+        $_SESSION['hash'] = 'c90788c0e409eac6a95f6c6360d8dbf7';
+        $uploader = User::fromSystem();
+        self::assertSame(['total' => 2, 'eligible' => 0],
+            \AlbumDownloadPreview::forViewer($album, $uploader, 'all'));
+
+        $_SESSION['hash'] = '1d7505e7f434a7713e84ba399e937191';
+        $admin = User::fromSystem();
+        self::assertSame(['total' => 2, 'eligible' => 2],
+            \AlbumDownloadPreview::forViewer($album, $admin, 'all'));
+    }
+
     public function testCollectionDownloadPreviewIncludesOnlyPerImageAuthorizedChildren(): void {
         // An album code grants viewing. A separate per-image grant is needed
         // for downloadable originals; do not depend on simulated login state.
