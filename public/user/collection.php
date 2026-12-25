@@ -82,7 +82,7 @@ $date = $collection->getDataArray()['date'];
                 <div class="col-md-4 col-sm-6 col-xs-12 album-collection-card"
                      data-child-album-id="<?php echo $childId; ?>">
                     <a class="thumbnail album-collection-link"
-                       href="/user/album.php?album=<?php echo $childId; ?>">
+                       href="/user/album.php?album=<?php echo $childId; ?>&amp;collection=<?php echo (int)$collection->getId(); ?>">
                         <div class="album-collection-cover"
                              data-cover-url="/api/get-album-cover.php?album=<?php echo $childId; ?>"
                              role="img" aria-label="Cover image for <?php echo $childName; ?>"></div>
@@ -93,7 +93,7 @@ $date = $collection->getDataArray()['date'];
                         </div>
                     </a>
                     <div class="collection-card-actions text-center">
-                        <a href="/user/album.php?album=<?php echo $childId; ?>" class="btn btn-primary btn-sm">View Gallery</a>
+                        <a href="/user/album.php?album=<?php echo $childId; ?>&amp;collection=<?php echo (int)$collection->getId(); ?>" class="btn btn-primary btn-sm">View Gallery</a>
                         <?php if ($user->isAdmin()) { ?>
                             <button type="button" class="btn btn-warning btn-sm collection-edit-album-btn"
                                     data-album-id="<?php echo $childId; ?>"

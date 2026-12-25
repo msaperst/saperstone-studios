@@ -78,7 +78,7 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
             $response, "//*[@data-child-album-id='98871']"
         ));
         self::assertSame(2, $this->elementCount(
-            $response, "//a[@href='/user/album.php?album=98871']"
+            $response, "//a[@href='/user/album.php?album=98871&collection=98870']"
         ));
         self::assertStringContainsString(
             '/api/get-album-cover.php?album=98871',
@@ -141,14 +141,36 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         self::assertStringNotContainsString('/js/albums-admin', (string)$response->getBody());
     }
 
-    public function testChildPageShowsParentBreadcrumbOnlyWithParentAccess(): void {
+    public function testAlbumBreadcrumbUsesOnlyExplicitAuthorizedCollectionContext(): void {
         $this->grantCode(98870, 'EVENT98870');
-        $response = $this->get('user/album.php?album=98871');
-        self::assertSame(200, $response->getStatusCode());
-        self::assertSame(1, $this->elementCount(
-            $response, "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
+        $direct = $this->get('user/album.php?album=98871');
+        self::assertSame(200, $direct->getStatusCode());
+        self::assertSame(0, $this->elementCount(
+            $direct, "//ol[contains(@class,'breadcrumb')]//a[contains(@href,'collection.php')]"
         ));
-        self::assertSame(1, $this->elementCount($response, "//*[@id='album-grid']"));
+
+        $fromCollection = $this->get('user/album.php?album=98871&collection=98870');
+        self::assertSame(200, $fromCollection->getStatusCode());
+        self::assertSame(1, $this->elementCount(
+            $fromCollection, "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
+        ));
+        self::assertSame(1, $this->elementCount($fromCollection, "//*[@id='album-grid']"));
+
+        foreach (['-1', 'bogus', '98871', '99999'] as $badContext) {
+            $response = $this->get('user/album.php?album=98871&collection=' . $badContext);
+            self::assertSame(200, $response->getStatusCode());
+            self::assertSame(0, $this->elementCount(
+                $response, "//ol[contains(@class,'breadcrumb')]//a[contains(@href,'collection.php')]"
+            ));
+        }
+
+        $arrayParameter = $this->get('user/album.php?album=98871&collection%5B%5D=98870');
+        self::assertSame(200, $arrayParameter->getStatusCode());
+        self::assertSame(0, $this->elementCount(
+            $arrayParameter,
+            "//ol[contains(@class,'breadcrumb')]//a[contains(@href,'collection.php')]"
+        ));
+
     }
 
     public function testCollectionBreadcrumbOffersFavoritesDownloadsAndSharedStickyBehavior(): void {
@@ -197,7 +219,7 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
         self::assertSame(401, $parentResponse->getStatusCode());
     }
 
-    public function testMultiCollectionBreadcrumbsOnlyRevealAuthorizedCollections(): void {
+    public function testMultiCollectionBreadcrumbShowsOnlyChosenAuthorizedParent(): void {
         $this->sql->executeStatement(
             "INSERT INTO albums (id, name, description, location, owner, code, isCollection)
              VALUES (98872, 'Private Gallery Group', '', '', 1, 'EVENT98872', 1)"
@@ -206,17 +228,12 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
             'INSERT INTO album_collection_memberships (collection_id, album_id, sortOrder) VALUES (98872, 98871, 0)'
         );
         $this->grantCode(98870, 'EVENT98870');
-        $onlyFirst = $this->get('user/album.php?album=98871');
-        self::assertSame(200, $onlyFirst->getStatusCode());
-        self::assertSame(1, $this->elementCount(
-            $onlyFirst,
-            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
-        ));
+        $unauthorized = $this->get('user/album.php?album=98871&collection=98872');
+        self::assertSame(200, $unauthorized->getStatusCode());
         self::assertSame(0, $this->elementCount(
-            $onlyFirst,
-            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98872']"
+            $unauthorized, "//ol[contains(@class,'breadcrumb')]//a[contains(@href,'collection.php')]"
         ));
-        self::assertStringNotContainsString('Private Gallery Group', (string)$onlyFirst->getBody());
+        self::assertStringNotContainsString('Private Gallery Group', (string)$unauthorized->getBody());
 
         $this->cookies->setCookie(new SetCookie([
             'Name' => 'searched',
@@ -227,15 +244,20 @@ class AlbumCollectionPagesHttpTest extends HttpTestBase {
             'Domain' => getenv('APP_URL'),
             'Path' => '/',
         ]));
-        $both = $this->get('user/album.php?album=98871');
-        self::assertSame(200, $both->getStatusCode());
-        self::assertSame(1, $this->elementCount(
-            $both,
-            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
+        $second = $this->get('user/album.php?album=98871&collection=98872');
+        self::assertSame(200, $second->getStatusCode());
+        self::assertSame(0, $this->elementCount(
+            $second, "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
         ));
         self::assertSame(1, $this->elementCount(
-            $both,
-            "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98872']"
+            $second, "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98872']"
+        ));
+        $first = $this->get('user/album.php?album=98871&collection=98870');
+        self::assertSame(1, $this->elementCount(
+            $first, "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98870']"
+        ));
+        self::assertSame(0, $this->elementCount(
+            $first, "//ol[contains(@class,'breadcrumb')]//a[@href='collection.php?collection=98872']"
         ));
     }
 

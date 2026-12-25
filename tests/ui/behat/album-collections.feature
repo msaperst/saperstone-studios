@@ -40,6 +40,15 @@ Feature: Organizational parent and child albums
     Then I can open album 99999
     And I do not see a parent collection breadcrumb
 
+  Scenario: Direct album links do not invent a collection breadcrumb
+    Given an enabled admin user account exists
+    And I am logged in with saved credentials
+    And album 99999 exists with 16 images
+    And a collection named "Mitzvah" exists
+    And album 99999 belongs to that collection
+    When I am on the "user/album.php?album=99999" page
+    Then I do not see a parent collection breadcrumb
+
   Scenario: Administrator can reorder galleries using the existing management screen
     Given an enabled admin user account exists
     And I am logged in with saved credentials

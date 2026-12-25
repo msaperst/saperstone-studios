@@ -69,8 +69,11 @@ Test implementation must precede each production slice; do not claim the feature
   manage their own unshared collections and albums, not other owners' albums.
   A parent code only grants child viewing; download/share authorization remains
   per album/image.
-- Album breadcrumbs show links only for collections the current viewer can
-  access, without disclosing the names or IDs of inaccessible collections.
+- Child album breadcrumbs show **only the collection the user navigated from**,
+  via a validated `collection=ID` URL parameter. Direct album links show no
+  arbitrary parent; stale/unrelated/inaccessible collection contexts are ignored.
+  The server checks real membership and current collection viewing permission,
+  without disclosing inaccessible collection names or IDs.
 - Regression coverage spans migration-backed database setup, PHP membership/
   access/order tests, API mutations and listing, Page/HTTP breadcrumb isolation,
   JS filtering/AJAX flows and a browser scenario that adds an existing child to

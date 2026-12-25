@@ -79,13 +79,18 @@ $imageCount = (int)$sql->getRow(
                 }
                 ?>
                 <?php
-                // An album may have multiple parents; reveal only those the
-                // current visitor can actually access.
-                foreach ($album->getParentIds() as $collectionId) {
-                    $parent = Album::withId($collectionId);
-                    if ($parent->canUserAccess()) {
-                        echo '<li><a href="collection.php?collection=' . (int)$parent->getId() . '">' .
-                            Strings::escapeHtmlAttribute($parent->getName()) . '</a></li>';
+                // A breadcrumb is the path taken, not a list of every parent.
+                // Validate the explicit context against real membership and
+                // current viewing permission; direct album links have no parent.
+                $requestedContext = $_GET['collection'] ?? null;
+                if (is_string($requestedContext) && ctype_digit($requestedContext)) {
+                    $collectionId = (int)$requestedContext;
+                    if ($collectionId > 0 && in_array($collectionId, $album->getParentIds(), true)) {
+                        $parent = Album::withId($collectionId);
+                        if ($parent->isCollection() && $parent->canUserAccess()) {
+                            echo '<li><a href="collection.php?collection=' . $collectionId . '">' .
+                                Strings::escapeHtmlAttribute($parent->getName()) . '</a></li>';
+                        }
                     }
                 }
                 ?>
