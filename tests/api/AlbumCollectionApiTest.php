@@ -747,6 +747,118 @@ class AlbumCollectionApiTest extends TestCase {
         }
     }
 
+    public function testAlbumDownloadPreviewReportsActualRightsForAllAndFavorites(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'First', 1, '', '/albums/api-bimah/first.jpg', 400, 300, 1),
+                    (98861, 'Second', 2, '', '/albums/api-bimah/second.jpg', 400, 300, 1)"
+        );
+        $photos = $this->sql->getRows(
+            'SELECT id FROM album_images WHERE album = 98861 ORDER BY sequence'
+        );
+        $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
+        $this->sql->executeStatement(
+            'INSERT INTO download_rights (user, album, image) VALUES (?, ?, ?)',
+            ['3', '98861', (string)$photos[0]['id']]
+        );
+        try {
+            $all = $this->http->request('GET',
+                'api/get-album-download-preview.php?album=98861&what=all', [
+                    'cookies' => $this->role('client')
+                ]
+            );
+            self::assertSame(200, $all->getStatusCode());
+            $json = json_decode((string)$all->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(['total' => 2, 'eligible' => 1], $json);
+            self::assertStringNotContainsString('/albums/', (string)$all->getBody());
+
+            $second = $this->http->request('GET',
+                'api/get-album-download-preview.php?album=98861&what=2', [
+                    'cookies' => $this->role('client')
+                ]
+            );
+            self::assertSame(['total' => 1, 'eligible' => 0],
+                json_decode((string)$second->getBody(), true, 512, JSON_THROW_ON_ERROR));
+
+            $admin = $this->http->request('GET',
+                'api/get-album-download-preview.php?album=98861&what=all', [
+                    'cookies' => $this->role('admin')
+                ]
+            );
+            self::assertSame(['total' => 2, 'eligible' => 2],
+                json_decode((string)$admin->getBody(), true, 512, JSON_THROW_ON_ERROR));
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '3' AND album = '98861'"
+            );
+            $this->sql->executeStatement(
+                'DELETE FROM albums_for_users WHERE user = 3 AND album = 98860'
+            );
+        }
+    }
+
+    public function testAlbumPreviewZeroEligibleAgreesWithLegacyDownloadRejection(): void {
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Unlicensed', 1, '', '/albums/api-bimah/unlicensed.jpg', 400, 300, 1)"
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO albums_for_users (user, album) VALUES (3, 98860)'
+        );
+        try {
+            $cookies = $this->role('client');
+            $preview = $this->http->request('GET',
+                'api/get-album-download-preview.php?album=98861&what=all',
+                ['cookies' => $cookies]
+            );
+            self::assertSame(200, $preview->getStatusCode());
+            self::assertSame(['total' => 1, 'eligible' => 0],
+                json_decode((string)$preview->getBody(), true, 512, JSON_THROW_ON_ERROR));
+
+            $actualDownload = $this->http->request('POST',
+                'api/download-selected-images.php', [
+                    'cookies' => $cookies,
+                    'form_params' => ['album' => 98861, 'what' => 'all'],
+                    'http_errors' => false
+                ]
+            );
+            self::assertSame(400, $actualDownload->getStatusCode());
+            self::assertStringContainsString('no files available',
+                strtolower((string)$actualDownload->getBody()));
+        } finally {
+            $this->sql->executeStatement(
+                'DELETE FROM albums_for_users WHERE user = 3 AND album = 98860'
+            );
+        }
+    }
+
+    public function testAlbumDownloadPreviewRejectsUnauthorizedOrMalformedSelections(): void {
+        $denied = $this->http->request('GET',
+            'api/get-album-download-preview.php?album=98861&what=all', ['http_errors' => false]);
+        self::assertSame(403, $denied->getStatusCode());
+
+        $method = $this->http->request('POST', 'api/get-album-download-preview.php',
+            ['form_params' => ['album' => 98861, 'what' => 'all'], 'http_errors' => false]);
+        self::assertSame(405, $method->getStatusCode());
+
+        $missingSelection = $this->http->request('GET',
+            'api/get-album-download-preview.php?album=98861',
+            ['cookies' => $this->role('admin'), 'http_errors' => false]);
+        self::assertSame(400, $missingSelection->getStatusCode());
+
+        $collectionTarget = $this->http->request('GET',
+            'api/get-album-download-preview.php?album=98860&what=all',
+            ['cookies' => $this->role('admin'), 'http_errors' => false]);
+        self::assertSame(400, $collectionTarget->getStatusCode());
+
+        foreach (['bogus', '-1', '2 OR 1=1'] as $what) {
+            $invalid = $this->http->request('GET',
+                'api/get-album-download-preview.php?album=98861&what=' . rawurlencode($what),
+                ['cookies' => $this->role('admin'), 'http_errors' => false]);
+            self::assertSame(400, $invalid->getStatusCode());
+        }
+    }
+
     public function testCollectionDownloadPreparationDeniesRequestsWithoutRightsAndInvalidTokens(): void {
         $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
         try {

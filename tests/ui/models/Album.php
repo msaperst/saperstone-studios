@@ -376,8 +376,15 @@ class Album {
      * @throws TimeoutException
      */
     public function confirmDownload() {
-        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable(WebDriverBy::cssSelector('.btn-success > .glyphicon-download-alt')));
-        $this->driver->findElement(WebDriverBy::cssSelector('.btn-success > .glyphicon-download-alt'))->click();
+        $terms = WebDriverBy::id('album-download-terms');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($terms));
+        $checkbox = $this->driver->findElement($terms);
+        if (!$checkbox->isSelected()) {
+            $checkbox->click();
+        }
+        $button = WebDriverBy::cssSelector('.bootstrap-dialog.modal.in .btn-success');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
     }
 
     /**

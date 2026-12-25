@@ -1136,16 +1136,71 @@ function unsetFavorite() {
     $('#album-grid .album-card.is-active .album-card-action[data-action="favorite"] em').removeClass('fa-heart error').addClass('fa-heart');
 }
 
+// Server error responses are untrusted: never pass them into .html() or
+// interpolate them into markup. The album ZIP endpoint still returns JSON
+// errors and can occasionally return an ordinary HTTP failure.
+function appendAlbumDownloadError(modal, message) {
+    const alert = $('<div>').addClass('alert alert-danger');
+    alert.append($('<button>').attr('type', 'button')
+        .addClass('close').attr('data-dismiss', 'alert')
+        .attr('aria-label', 'close').text('×'));
+    alert.append($('<span>').text(String(message)));
+    modal.find('.bootstrap-dialog-body').append(alert);
+}
+
+function albumDownloadErrorFromResponse(responseText) {
+    const fallback = 'Unable to download your files. Please try again.';
+    if (typeof responseText !== 'string' || responseText.trim() === '') {
+        return fallback;
+    }
+    try {
+        const response = JSON.parse(responseText);
+        if (response && typeof response.error === 'string') {
+            return response.error;
+        }
+    } catch (error) {
+        // Do not expose stack traces, full HTML documents, or arbitrary markup.
+    }
+    return fallback;
+}
+
 function downloadImages(album, what) {
-    BootstrapDialog.show({
+    $.get('/api/get-album-download-preview.php', {album: album, what: what}, null, 'json')
+        .done(function (preview) {
+            if (!preview || !Number.isInteger(preview.total) ||
+                !Number.isInteger(preview.eligible) || preview.eligible > preview.total ||
+                preview.total < 0 || preview.eligible < 0) {
+                BootstrapDialog.alert('Unable to check available downloads.');
+                return;
+            }
+            BootstrapDialog.show({
         draggable: true,
-        title: 'Terms Of Service',
-        message: downloadTermsMessage(),
+        title: 'Download Photos',
+        message: function () {
+            return $('<div>').addClass('album-download-dialog')
+                .append($('<p>').text(downloadPermissionSummary(preview,
+                    what === 'all' ? 'album' : 'selected')))
+                .append($('<p>').text('Photos without download rights will not be included.'))
+                .append($('<p>').addClass('album-download-terms-text').html(downloadTermsMessage()))
+                .append($('<label>').append($('<input>').attr({
+                    id: 'album-download-terms', type: 'checkbox'
+                })).append($('<span>').text(' I agree to the photography download terms.')))
+                .append($('<p>').attr('id', 'album-download-status')
+                    .attr('role', 'status').addClass('help-block'));
+        },
         buttons: [{
             icon: 'glyphicon glyphicon-download-alt',
             label: ' Download',
             cssClass: 'btn-success',
             action: function (dialogInItself) {
+                if (preview.eligible === 0) {
+                    $('#album-download-status').text('No photographs are available to download.');
+                    return;
+                }
+                if (!$('#album-download-terms').prop('checked')) {
+                    $('#album-download-status').text('Please accept the download terms.');
+                    return;
+                }
                 let $button = this; // 'this' here is a jQuery object that wrapping the <button> DOM element.
                 let modal = $button.closest('.modal-content');
                 modal.find('.bootstrap-dialog-body').append('<div id="compressing-download" class="alert alert-info"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>We are compressing your images for download. They should automatically start downloading shortly.</div>');
@@ -1157,8 +1212,15 @@ function downloadImages(album, what) {
                     album: album,
                     what: what
                 }, "json").done(function (data) {
-                    data = jQuery.parseJSON(data);
-                    if (data.hasOwnProperty('message')) {
+                    try {
+                        data = typeof data === 'string' ? JSON.parse(data) : data;
+                    } catch (error) {
+                        data = {};
+                    }
+                    if (!data || typeof data !== 'object') {
+                        data = {};
+                    }
+                    if (Object.prototype.hasOwnProperty.call(data, 'message')) {
                         var emailAlert = $('<div>').attr('id', 'download-email-address-alert').addClass('alert alert-info');
                         var closeLink = $('<a>').attr('href', '#').attr('data-dismiss', 'alert')
                             .attr('aria-label', 'close').attr('title', 'close').addClass('close').text('×');
@@ -1172,21 +1234,22 @@ function downloadImages(album, what) {
                             .append(emailInput).append(emailSubmit);
                         modal.find('.bootstrap-dialog-body').append(emailAlert);
                         $button.remove();
-                    } else if (data.hasOwnProperty('file')) {
+                    } else if (Object.prototype.hasOwnProperty.call(data, 'file')) {
                         window.location = data.file;
                         dialogInItself.close();
-                    } else if (data.hasOwnProperty('error')) {
-                        modal.find('.bootstrap-dialog-body').append('<div class="alert alert-danger"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>' + data.error + '</div>');
+                    } else if (Object.prototype.hasOwnProperty.call(data, 'error')) {
+                        appendAlbumDownloadError(modal, data.error);
                     } else {
-                        modal.find('.bootstrap-dialog-body').append('<div class="alert alert-danger"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>Some unexpected error occurred while downloading your files. Please try again in a bit</div>');
+                        appendAlbumDownloadError(modal,
+                            'Some unexpected error occurred while downloading your files. Please try again in a bit');
                     }
                 }).fail(function (xhr, status, error) {
-                    if (xhr.responseText !== "") {
-                        modal.find('.bootstrap-dialog-body').append("<div class='alert alert-danger'><a href='#' class='close' data-dismiss='alert' aria-label='close' title='close'>×</a>" + xhr.responseText + "</div>");
-                    } else if (error === "Unauthorized") {
-                        modal.find('.bootstrap-dialog-body').append("<div class='alert alert-danger'><a href='#' class='close' data-dismiss='alert' aria-label='close' title='close'>×</a>Your session has timed out, and you have been logged out. Please login again, and repeat your action.</div>");
+                    if (error === 'Unauthorized' || xhr.status === 401) {
+                        appendAlbumDownloadError(modal,
+                            'Your session has timed out, and you have been logged out. Please login again, and repeat your action.');
                     } else {
-                        modal.find('.bootstrap-dialog-body').append('<div class="alert alert-danger"><a href="#" class="close" data-dismiss="alert" aria-label="close" title="close">×</a>Some unexpected error occurred while downloading your files. Please try again in a bit</div>');
+                        appendAlbumDownloadError(modal,
+                            albumDownloadErrorFromResponse(xhr.responseText));
                     }
                 }).always(function () {
                     $('#compressing-download').remove();
@@ -1196,12 +1259,20 @@ function downloadImages(album, what) {
                 });
             }
         }, {
-            label: 'Close',
+            label: 'Cancel',
             action: function (dialogInItself) {
                 dialogInItself.close();
             }
-        }]
-    });
+        }],
+        onshown: function () {
+            if (preview.eligible === 0) {
+                $('#album-download-status').text('No photographs are available to download.');
+            }
+        }
+            });
+        }).fail(function () {
+            BootstrapDialog.alert('Unable to check available downloads.');
+        });
 }
 
 function submitDownloadEmail(file) {

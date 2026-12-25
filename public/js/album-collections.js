@@ -25,12 +25,11 @@ function showCollectionDownloadDialog() {
                 return;
             }
             BootstrapDialog.show({
-                title: 'Download Collection',
+                title: 'Download Photos',
                 draggable: true,
                 message: function () {
                     const holder = $('<div>').addClass('collection-download-dialog');
-                    holder.append($('<p>').text('You may download ' + preview.eligible +
-                        ' of ' + preview.total + ' photos in this collection.'));
+                    holder.append($('<p>').text(downloadPermissionSummary(preview, 'collection')));
                     const groups = $('<ul>').addClass('collection-download-list');
                     preview.groups.forEach(group => {
                         groups.append($('<li>').text(group.name + ': ' +
