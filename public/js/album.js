@@ -1217,7 +1217,10 @@ function downloadImages(album, what) {
                     } catch (error) {
                         data = {};
                     }
-                    if (data.hasOwnProperty('message')) {
+                    if (!data || typeof data !== 'object') {
+                        data = {};
+                    }
+                    if (Object.prototype.hasOwnProperty.call(data, 'message')) {
                         var emailAlert = $('<div>').attr('id', 'download-email-address-alert').addClass('alert alert-info');
                         var closeLink = $('<a>').attr('href', '#').attr('data-dismiss', 'alert')
                             .attr('aria-label', 'close').attr('title', 'close').addClass('close').text('×');
@@ -1231,10 +1234,10 @@ function downloadImages(album, what) {
                             .append(emailInput).append(emailSubmit);
                         modal.find('.bootstrap-dialog-body').append(emailAlert);
                         $button.remove();
-                    } else if (data.hasOwnProperty('file')) {
+                    } else if (Object.prototype.hasOwnProperty.call(data, 'file')) {
                         window.location = data.file;
                         dialogInItself.close();
-                    } else if (data.hasOwnProperty('error')) {
+                    } else if (Object.prototype.hasOwnProperty.call(data, 'error')) {
                         appendAlbumDownloadError(modal, data.error);
                     } else {
                         appendAlbumDownloadError(modal,
