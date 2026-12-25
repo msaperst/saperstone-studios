@@ -86,6 +86,29 @@ class AlbumCollectionsFeatureContext implements Context {
         }
     }
 
+    /** @Then /^the collection action buttons match the album favorites and download controls$/ */
+    public function collectionActionsMatchAlbum(): void {
+        foreach ([
+            'collection-favorites-btn' => ['btn-success', 'fa-heart'],
+            'collection-download-btn' => ['btn-success', 'btn-action', 'fa-download']
+        ] as $id => $expectedClasses) {
+            $button = $this->driver->findElement(WebDriverBy::id($id));
+            $classes = preg_split('/\\s+/', trim($button->getAttribute('class')));
+            foreach ($expectedClasses as $class) {
+                if (str_starts_with($class, 'fa-')) {
+                    Assert::assertNotEmpty($button->findElements(
+                        WebDriverBy::cssSelector('em.' . $class)
+                    ));
+                } else {
+                    Assert::assertContains($class, $classes);
+                }
+            }
+            Assert::assertNotEmpty($button->getAttribute('title'));
+            Assert::assertSame($button->getAttribute('title'), $button->getAttribute('aria-label'));
+            Assert::assertSame('', trim($button->getText()));
+        }
+    }
+
     /** @When /^I open favorites for the collection$/ */
     public function openCollectionFavorites(): void {
         $button = WebDriverBy::id('collection-favorites-btn');
