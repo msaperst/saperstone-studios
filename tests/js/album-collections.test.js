@@ -38,8 +38,10 @@ test('collection download preview shows only eligible photos, requires terms', (
     const button = environment.createButton();
     modal.buttons[0].action.call(button, dialog);
     assert.equal(environment.calls.post.length, 0);
-    assert.equal(environment.element('#collection-download-status').text(),
-        'Please accept the download terms.');
+    const consent = environment.element('#collection-download-status').appended[0];
+    assert.equal(consent.hasClass('alert-danger'), true);
+    assert.equal(consent.attr('role'), 'alert');
+    assert.equal(consent.text(), 'Please accept the download terms.');
 });
 
 test('collection download starts private token download after accepting terms', () => {
@@ -86,8 +88,9 @@ test('collection download failures never navigate to an untrusted URL', () => {
     });
     config.buttons[0].action.call(environment.createButton(), environment.createDialog());
     assert.equal(navigations, 0);
-    assert.match(environment.element('#collection-download-status').text(),
-        /Unexpected download response/);
+    const alert = environment.element('#collection-download-status').appended[0];
+    assert.equal(alert.hasClass('alert-danger'), true);
+    assert.match(alert.text(), /Unexpected download response/);
 });
 
 test('large collection preview remains available but never attempts an oversized ZIP', () => {
@@ -106,7 +109,9 @@ test('large collection preview remains available but never attempts an oversized
     environment.element('#collection-download-terms').prop('checked', true);
     modal.buttons[0].action.call(environment.createButton(), environment.createDialog());
     assert.equal(environment.calls.post.length, 0);
-    assert.match(environment.element('#collection-download-status').text(), /individual galleries/);
+    assert.equal(modal.buttons[0].disabled, true);
+    const alert = holder.appended.find(item => item.hasClass && item.hasClass('alert-danger'));
+    assert.match(alert.text(), /individual galleries/);
 });
 
 test('collection download preview rejects malformed and failed responses without preparing archive', () => {
@@ -139,7 +144,10 @@ test('collection download failure shows server error, reenables buttons, and nev
     const button = environment.createButton();
     const dialog = environment.createDialog();
     config.buttons[0].action.call(button, dialog);
-    assert.equal(environment.element('#collection-download-status').text(), 'Storage is busy');
+    const alert = environment.element('#collection-download-status').appended[0];
+    assert.equal(alert.hasClass('alert-danger'), true);
+    assert.equal(alert.attr('role'), 'alert');
+    assert.equal(alert.text(), 'Storage is busy');
     assert.equal(button.spinCount, 1);
     assert.equal(button.stopSpinCount, 1);
     assert.equal(dialog.buttonsEnabled, true);
@@ -158,5 +166,73 @@ test('collection download with no eligible photos does not submit even with acce
     environment.element('#collection-download-terms').prop('checked', true);
     dialog.buttons[0].action.call(environment.createButton(), environment.createDialog());
     assert.equal(environment.calls.post.length, 0);
-    assert.match(environment.element('#collection-download-status').text(), /No photographs/);
+    const blocker = environment.dialogs.at(-1).message().appended.find(
+        item => item.hasClass && item.hasClass('alert-danger')
+    );
+    assert.match(blocker.text(), /No photographs/);
+    assert.equal(dialog.buttons[0].disabled, true);
+});
+
+test('collection over the 512 MiB originals limit cannot submit a ZIP', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {
+            total: 297, eligible: 297, overLimit: false, overBytes: true,
+            unavailable: false, maxBytesMiB: 512,
+            groups: [{albumId: 1, name: 'Gallery', total: 297, eligible: 297}]
+        }
+    });
+    context.showCollectionDownloadDialog();
+    const dialog = environment.dialogs.at(-1);
+    const content = dialog.message();
+    const alert = content.appended.find(item => item.hasClass && item.hasClass('alert-danger'));
+    assert.equal(dialog.buttons[0].disabled, true);
+    assert.equal(alert.attr('role'), 'alert');
+    assert.match(alert.text(), /512 MiB ZIP limit/);
+    environment.element('#collection-download-terms').prop('checked', true);
+    dialog.buttons[0].action.call(environment.createButton(), environment.createDialog());
+    assert.equal(environment.calls.post.length, 0);
+});
+
+test('collection with missing protected originals cannot start an incomplete ZIP', () => {
+    const {context, environment} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {
+            total: 2, eligible: 2, overBytes: false, unavailable: true,
+            groups: [{albumId: 1, name: 'Gallery', total: 2, eligible: 2}]
+        }
+    });
+    context.showCollectionDownloadDialog();
+    const dialog = environment.dialogs.at(-1);
+    const alert = dialog.message().appended.find(item => item.hasClass && item.hasClass('alert-danger'));
+    assert.equal(dialog.buttons[0].disabled, true);
+    assert.match(alert.text(), /original photos are unavailable/);
+    assert.equal(environment.calls.post.length, 0);
+});
+
+test('collection preparation HTTP errors use prominent, text-only Bootstrap banners', () => {
+    const {context, environment, window} = createAlbumContext(scriptPath);
+    environment.element('#collection-download-btn').attr('data-collection-id', 27);
+    environment.queueGet('/api/get-collection-download-preview.php', {
+        type: 'success', data: {total: 1, eligible: 1, groups: []}
+    });
+    let navigations = 0;
+    window.location = {assign: () => { navigations += 1; }};
+    context.showCollectionDownloadDialog();
+    const config = environment.dialogs.at(-1);
+    config.message();
+    environment.element('#collection-download-terms').prop('checked', true);
+    const malicious = '<img src=x onerror=alert(1)>';
+    environment.queuePost('/api/prepare-collection-download.php', {
+        type: 'failure', xhr: {status: 503, responseText: JSON.stringify({error: malicious})}
+    });
+    config.buttons[0].action.call(environment.createButton(), environment.createDialog());
+    const alert = environment.element('#collection-download-status').appended[0];
+    assert.equal(alert.attr('role'), 'alert');
+    assert.equal(alert.hasClass('alert-danger'), true);
+    assert.equal(alert.text(), malicious);
+    assert.equal(alert.html(), '');
+    assert.equal(navigations, 0);
 });
