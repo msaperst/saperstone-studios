@@ -184,46 +184,42 @@ test('collection download with no eligible photos does not submit even with acce
     assertDownloadButtonDisabled(dialog);
 });
 
-test('collection over the 512 MiB originals limit cannot submit a ZIP', () => {
-    const {context, environment} = createAlbumContext(scriptPath);
+test('size is enforced during preparation, not by scanning files in preview', () => {
+    const {context, environment, window} = createAlbumContext(scriptPath);
     environment.element('#collection-download-btn').attr('data-collection-id', 27);
     environment.queueGet('/api/get-collection-download-preview.php', {
         type: 'success', data: {
-            total: 297, eligible: 297, overLimit: false, overBytes: true,
-            unavailable: false, maxBytesMiB: 512,
+            total: 297, eligible: 297, overLimit: false,
+            maxImages: 1000,
             groups: [{albumId: 1, name: 'Gallery', total: 297, eligible: 297}]
         }
     });
+    let navigations = 0;
+    window.location = {assign: () => { navigations++; }};
     context.showCollectionDownloadDialog();
-    const dialog = environment.dialogs.at(-1);
-    const content = dialog.message();
-    const alert = content.appended.find(item => item.hasClass && item.hasClass('alert-danger'));
-    assertDownloadButtonDisabled(dialog);
-    assert.equal(alert.attr('role'), 'alert');
-    assert.equal(content.appended[1], alert, 'Size warning appears before album breakdown');
-    assert.match(alert.text(), /512 MiB ZIP limit/);
-    assert.equal(content.appended.some(item => item.hasClass &&
-        item.hasClass('collection-download-terms-text')), false);
+    const config = environment.dialogs.at(-1);
+    const body = config.message();
+    assert.equal(body.appended.some(item => item.hasClass && item.hasClass('alert-danger')), false);
     environment.element('#collection-download-terms').prop('checked', true);
-    dialog.buttons[0].action.call(environment.createButton(), environment.createDialog());
-    assert.equal(environment.calls.post.length, 0);
-});
-
-test('collection with missing protected originals cannot start an incomplete ZIP', () => {
-    const {context, environment} = createAlbumContext(scriptPath);
-    environment.element('#collection-download-btn').attr('data-collection-id', 27);
-    environment.queueGet('/api/get-collection-download-preview.php', {
-        type: 'success', data: {
-            total: 2, eligible: 2, overBytes: false, unavailable: true,
-            groups: [{albumId: 1, name: 'Gallery', total: 2, eligible: 2}]
+    environment.queuePost('/api/prepare-collection-download.php', {
+        type: 'failure', xhr: {
+            status: 413,
+            responseText: JSON.stringify({
+                error: 'The originals exceed the 2 GiB ZIP limit. Download individual galleries instead.'
+            })
         }
     });
-    context.showCollectionDownloadDialog();
-    const dialog = environment.dialogs.at(-1);
-    const alert = dialog.message().appended.find(item => item.hasClass && item.hasClass('alert-danger'));
-    assertDownloadButtonDisabled(dialog);
-    assert.match(alert.text(), /original photos are unavailable/);
-    assert.equal(environment.calls.post.length, 0);
+    const button = environment.createButton();
+    const dialog = environment.createDialog();
+    config.buttons[0].action.call(button, dialog);
+    const alert = environment.element('#collection-download-status').appended[0];
+    assert.equal(alert.hasClass('alert-danger'), true);
+    assert.equal(alert.attr('role'), 'alert');
+    assert.match(alert.text(), /2 GiB ZIP limit/);
+    assert.equal(button.stopSpinCount, 1);
+    assert.equal(dialog.buttonsEnabled, true);
+    assert.equal(navigations, 0);
+    assert.equal(environment.calls.post.length, 1);
 });
 
 test('collection preparation HTTP errors use prominent, text-only Bootstrap banners', () => {
