@@ -184,6 +184,18 @@ class AlbumCollectionsFeatureContext implements Context {
         ));
     }
 
+    /** @Then /^the collection download dialog blocks known oversized ZIPs$/ */
+    public function collectionDownloadRejectsKnownOversize(): void {
+        $dialog = $this->driver->findElement(
+            WebDriverBy::cssSelector('.collection-download-dialog')
+        );
+        $warning = $dialog->findElement(WebDriverBy::cssSelector('.alert-danger[role="alert"]'));
+        Assert::assertStringContainsString('download limit', $warning->getText());
+        $modal = $this->lastDialog();
+        $button = $this->lastDialogButton('Download permitted photos');
+        Assert::assertFalse($button->isEnabled());
+    }
+
     /** @Then /^the collection download dialog reports (\d+) of (\d+) photos permitted$/ */
     public function collectionDownloadPermissionSummary(int $eligible, int $total): void {
         $dialog = $this->driver->findElement(WebDriverBy::cssSelector('.collection-download-dialog'));
