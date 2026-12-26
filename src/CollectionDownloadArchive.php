@@ -5,11 +5,11 @@
  * resulting archive, after rechecking membership and download authorization.
  */
 class CollectionDownloadArchive {
-    public const MAX_BYTES = 536870912; // 512 MiB
+    public const MAX_BYTES = 2147483648; // 2 GiB
     public const LIFETIME_SECONDS = 600;
 
     public const MAX_PENDING_ARCHIVES = 8;
-    public const MAX_PENDING_BYTES = 1073741824; // 1 GiB
+    public const MAX_PENDING_BYTES = 8589934592; // 8 GiB
 
     public static function assertCapacity(int $archives, int $bytes, int|float $freeBytes, int $incomingBytes = 0): void {
         if ($archives >= self::MAX_PENDING_ARCHIVES
