@@ -96,10 +96,11 @@ Albums are grouped in the archive; identically named galleries have distinct
 folders and all filenames include their image IDs.
 
 Archive generation is deliberately bounded: no more than 1000 **eligible**
-images per download and 512 MiB per archive, at most eight pending archives
-and 1 GiB of queued ZIP content globally. A collection may contain 10,000+
-images: the preview still reports totals and per-album eligibility without
-fetching all original file paths. Only an archive that fits the limit is
+images per download and 2 GiB per archive, at most eight pending archives
+and 8 GiB of queued ZIP content globally. A collection may contain 10,000+
+images: the preview reports totals and per-album eligibility without
+stat-ing or reading original files. Size and available storage are validated
+only when preparing the archive, so opening the dialog remains responsive. Only an archive that fits the limit is
 prepared. When too many images are eligible, the visitor must download
 individual galleries; a large view-only collection remains fully browsable.
 Private archives expire after 10 minutes, are removed after successful
