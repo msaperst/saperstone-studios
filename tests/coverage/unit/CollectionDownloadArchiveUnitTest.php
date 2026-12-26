@@ -59,7 +59,7 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
             try {
                 CollectionDownloadArchive::assertCapacity(...$limits);
                 self::fail('Expected capacity limit rejection');
-            } catch (\\RuntimeException $exception) {
+            } catch (\RuntimeException $exception) {
                 self::assertSame('Download storage is busy. Please try again later.', $exception->getMessage());
             }
         }
