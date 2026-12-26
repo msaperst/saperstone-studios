@@ -200,7 +200,10 @@ test('collection over the 512 MiB originals limit cannot submit a ZIP', () => {
     const alert = content.appended.find(item => item.hasClass && item.hasClass('alert-danger'));
     assertDownloadButtonDisabled(dialog);
     assert.equal(alert.attr('role'), 'alert');
+    assert.equal(content.appended[1], alert, 'Size warning appears before album breakdown');
     assert.match(alert.text(), /512 MiB ZIP limit/);
+    assert.equal(content.appended.some(item => item.hasClass &&
+        item.hasClass('collection-download-terms-text')), false);
     environment.element('#collection-download-terms').prop('checked', true);
     dialog.buttons[0].action.call(environment.createButton(), environment.createDialog());
     assert.equal(environment.calls.post.length, 0);
