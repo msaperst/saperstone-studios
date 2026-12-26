@@ -57,6 +57,120 @@ class AlbumCollectionsFeatureContext implements Context {
         }
     }
 
+    /**
+     * Large-collection browser fixture: metadata only, no thousands of
+     * actual image conversions. AlbumFeatureContext cleans these records.
+     * @Given /^album (\d+) contains (\d+) metadata-only photos$/
+     */
+    public function albumContainsManyMetadataPhotos(int $albumId, int $count): void {
+        Assert::assertGreaterThan(0, $count);
+        Assert::assertLessThanOrEqual(1200, $count);
+        $sql = new Sql();
+        try {
+            for ($start = 0; $start < $count; $start += 100) {
+                $values = [];
+                $params = [];
+                for ($i = $start; $i < min($start + 100, $count); ++$i) {
+                    $values[] = '(?, ?, ?, ?, ?, ?, ?, ?)';
+                    array_push($params, $albumId, 'Image ' . $i, $i, '',
+                        '/albums/sample-album/metadata-only-' . $albumId . '-' . $i . '.jpg',
+                        400, 300, 1);
+                }
+                $sql->executeStatement(
+                    'INSERT INTO album_images (album, title, sequence, caption, location, width, height, active) VALUES ' .
+                    implode(',', $values), $params
+                );
+            }
+        } finally {
+            $sql->disconnect();
+        }
+    }
+
+    /** @Then /^the collection download button matches the album download control$/ */
+    public function collectionDownloadActionMatchesAlbum(): void {
+        $button = $this->driver->findElement(WebDriverBy::id('collection-download-btn'));
+        $classes = preg_split('/\\s+/', trim($button->getAttribute('class')));
+        Assert::assertContains('btn-success', $classes);
+        Assert::assertContains('btn-action', $classes);
+        Assert::assertNotEmpty($button->findElements(
+            WebDriverBy::cssSelector('em.fa-download')
+        ));
+        Assert::assertSame($button->getAttribute('title'), $button->getAttribute('aria-label'));
+        Assert::assertSame('', trim($button->getText()));
+    }
+
+    /** @Then /^I can scroll a collection to the footer without a sticky breadcrumb jump$/ */
+    public function collectionScrollRemainsStable(): void {
+        // Force a *short* scrollable page independent of the CI browser size.
+        // The old fixed-position implementation removed ~60px of content,
+        // clamped scrollY, and oscillated around the sticky threshold.
+        $this->driver->executeScript(<<<'JS'
+            const content = document.querySelector('.page-content');
+            content.style.minHeight = (window.innerHeight + 180) + 'px';
+            window.scrollTo(0, document.documentElement.scrollHeight);
+            JS);
+
+        $this->wait->until(function () {
+            return (bool)$this->driver->executeScript(<<<'JS'
+                const crumb = document.querySelector('.collection-breadcrumb');
+                const placeholder = document.querySelector('.breadcrumb-sticky-placeholder');
+                const max = document.documentElement.scrollHeight - window.innerHeight;
+                return crumb.classList.contains('breadcrumb-fixed') &&
+                    placeholder && placeholder.getBoundingClientRect().height > 0 &&
+                    max > 0 && Math.abs(window.scrollY - max) <= 2;
+                JS);
+        });
+
+        for ($i = 0; $i < 3; ++$i) {
+            $state = $this->driver->executeScript(<<<'JS'
+                const crumb = document.querySelector('.collection-breadcrumb');
+                const placeholder = document.querySelector('.breadcrumb-sticky-placeholder');
+                window.scrollTo(0, document.documentElement.scrollHeight);
+                return {
+                    reachedBottom: Math.abs(window.scrollY -
+                        (document.documentElement.scrollHeight - window.innerHeight)) <= 2,
+                    stable: crumb.classList.contains('breadcrumb-fixed') &&
+                        placeholder.getBoundingClientRect().height > 0,
+                    logoHidden: getComputedStyle(document.getElementById('nav-logo-link-1')).display === 'none'
+                };
+                JS);
+            Assert::assertTrue($state['reachedBottom'], 'The footer must remain scrollable.');
+            Assert::assertTrue($state['stable'], 'Breadcrumb must not toggle at the page end.');
+            Assert::assertTrue($state['logoHidden'], 'Large navbar logo must retract.');
+        }
+    }
+
+    /** @When /^I open the collection Download All dialog$/ */
+    public function openCollectionDownloadDialog(): void {
+        $button = WebDriverBy::id('collection-download-btn');
+        $this->wait->until(WebDriverExpectedCondition::elementToBeClickable($button));
+        $this->driver->findElement($button)->click();
+        $this->wait->until(WebDriverExpectedCondition::visibilityOfElementLocated(
+            WebDriverBy::cssSelector('.collection-download-dialog')
+        ));
+    }
+
+    /** @Then /^the collection download dialog blocks known oversized ZIPs$/ */
+    public function collectionDownloadRejectsKnownOversize(): void {
+        $dialog = $this->driver->findElement(
+            WebDriverBy::cssSelector('.collection-download-dialog')
+        );
+        $warning = $dialog->findElement(WebDriverBy::cssSelector('.alert-danger[role="alert"]'));
+        Assert::assertStringContainsString('download limit', $warning->getText());
+        $modal = $this->lastDialog();
+        $button = $this->lastDialogButton('Download permitted photos');
+        Assert::assertFalse($button->isEnabled());
+    }
+
+    /** @Then /^the collection download dialog reports (\d+) of (\d+) photos permitted$/ */
+    public function collectionDownloadPermissionSummary(int $eligible, int $total): void {
+        $dialog = $this->driver->findElement(WebDriverBy::cssSelector('.collection-download-dialog'));
+        Assert::assertStringContainsString(
+            'You may download ' . $eligible . ' of ' . $total . ' photos',
+            $dialog->getText()
+        );
+    }
+
     /** @Given /^a collection named "([^"]+)" exists$/ */
     public function collectionExists(string $name): void {
         $this->createCollection($name, null);
@@ -779,18 +893,35 @@ class AlbumCollectionsFeatureContext implements Context {
     /** @When /^I set the new collection code to "([^"]+)"$/ */
     public function setNewCollectionCode(string $code): void {
         Assert::assertNotNull($this->newCollectionId);
-        $field = $this->driver->findElement(WebDriverBy::id('collection-code'));
+        // Earlier BootstrapDialog instances can remain in the DOM while
+        // transitioning; restrict the edit to the currently active dialog.
+        $dialog = $this->lastDialog();
+        $field = $dialog->findElement(WebDriverBy::id('collection-code'));
+        $this->wait->until(WebDriverExpectedCondition::visibilityOf($field));
         $field->clear();
         $field->sendKeys($code);
+        Assert::assertSame($code, $field->getAttribute('value'));
         $this->lastDialogButton('Save Details')->click();
+
+        // Fail with the actual UI/API error rather than a bare Selenium
+        // timeout, so an escaped regression is diagnosable in CI.
         $this->wait->until(function () use ($code) {
             $sql = new Sql();
             try {
                 $row = $sql->getRow('SELECT code FROM albums WHERE id = ?', [$this->newCollectionId]);
-                return $row !== null && $row['code'] === $code;
+                if ($row !== null && $row['code'] === $code) {
+                    return true;
+                }
             } finally {
                 $sql->disconnect();
             }
+            $errors = $this->driver->findElements(
+                WebDriverBy::cssSelector('.bootstrap-dialog.modal.in .alert-danger')
+            );
+            if ($errors !== []) {
+                Assert::fail('Collection code save failed: ' . $errors[0]->getText());
+            }
+            return false;
         });
     }
 

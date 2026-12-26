@@ -99,7 +99,7 @@ if (!is_dir("../tmp/")) {
 $myFile = DownloadArchive::path($album->getName());
 $zipCommand = DownloadArchive::publishCommand($myFile, $imagePaths);
 $cleanupDelay = max(0, (int)getenv('CLEAN_UP_AFTER'));
-$cleanupCommand = sprintf('sleep %d; rm -f -- %s', $cleanupDelay, escapeshellarg($myFile));
+$cleanupCommand = DownloadArchive::cleanupCommand($myFile, $cleanupDelay);
 
 if (count($image_array) > 100) {
     // Start retention only once a complete archive is ready.

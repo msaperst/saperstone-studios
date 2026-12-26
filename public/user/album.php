@@ -513,6 +513,7 @@ if ($user->isAdmin() && sizeof($notification_emails) > 0) {
 ?>
 
 <!-- Gallery JavaScript -->
+<script src="<?php echo Strings::assetUrl('/js/download-terms.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/album.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/albums-common.js'); ?>"></script>
 <?php
@@ -539,6 +540,7 @@ if ($user->getRole() == "uploader" && $user->getId() == $album->getOwner()) {
      data-total="<?php echo $imageCount; ?>"
      data-can-download="<?php echo ($user->isLoggedIn() || $isAlbumDownloadable) ? 'true' : 'false'; ?>"
      data-show-title="<?php echo $user->isAdmin() ? 'true' : 'false'; ?>"></div>
+<script src="<?php echo Strings::assetUrl('/js/sticky-breadcrumb.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/album-init.js'); ?>"></script>
 
 </body>
