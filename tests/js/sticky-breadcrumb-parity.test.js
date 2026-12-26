@@ -68,6 +68,7 @@ test('album and collection share identical sticky breadcrumb and logo transition
     assert.equal(album.imageLoads > 0, true,
         'Only the album callback should trigger lazy image loading');
     assert.equal(collection.moveTo(140).fixed, true);
+    assert.equal(album.moveTo(140).fixed, true);
     collection.resize();
     album.resize();
     assert.deepEqual(collection.state(), album.state(),
