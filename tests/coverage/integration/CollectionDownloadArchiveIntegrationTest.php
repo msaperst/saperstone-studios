@@ -124,7 +124,7 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
     public function testPreviewRejectsMissingOriginalWithoutLeakingLocation(): void {
         $row = $this->image($this->firstDir, 301, 401);
         $row['location'] = '/albums/' . basename($this->firstDir) . '/absent.jpg';
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('Album image is missing');
         CollectionDownloadArchive::inspectSelection([$row]);
     }
