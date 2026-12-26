@@ -102,7 +102,7 @@ function showCollectionDownloadDialog() {
                                 }
                                 if (!result || typeof result !== 'object' ||
                                     !result.url ||
-                                    !/^\\/api\\/download-collection-file\\.php\\?token=[a-f0-9]{64}$/.test(result.url)) {
+                                    !/^\/api\/download-collection-file\.php\?token=[a-f0-9]{64}$/.test(result.url)) {
                                     $('#collection-download-status').empty().append(
                                         collectionDownloadAlert('Unexpected download response.')
                                     );
