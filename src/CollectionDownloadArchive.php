@@ -65,8 +65,12 @@ class CollectionDownloadArchive {
         return $source;
     }
 
-    /** Create an archive with bounded input, no public URLs, and atomic publication. */
-    public static function build(array $eligible): string {
+    /**
+     * Check an already authorized, bounded selection before the user commits
+     * to a potentially impossible ZIP. Paths never leave the server.
+     * Actual archive creation rechecks paths and bytes to handle file changes.
+     */
+    public static function inspectSelection(array $eligible): array {
         if ($eligible === [] || count($eligible) > CollectionDownloads::MAX_IMAGES) {
             throw new RuntimeException('Invalid download selection');
         }
@@ -74,7 +78,7 @@ class CollectionDownloadArchive {
         $bytes = 0;
         $folders = CollectionDownloadEligibility::folderNames($eligible);
         foreach ($eligible as $image) {
-            $albumFolder = trim(str_replace('\\', '/', (string)($image['albumLocation'] ?? '')), '/');
+            $albumFolder = trim(str_replace('\\\\', '/', (string)($image['albumLocation'] ?? '')), '/');
             $location = (string)$image['location'];
             if ($albumFolder === '' || str_contains($albumFolder, '..')
                 || !str_starts_with($location, '/albums/' . $albumFolder . '/')) {
@@ -83,7 +87,7 @@ class CollectionDownloadArchive {
             $source = self::resolveSource($location);
             $bytes += filesize($source);
             if ($bytes > self::MAX_BYTES) {
-                throw new RuntimeException('Download is too large; download individual galleries');
+                return ['overBytes' => true, 'bytes' => $bytes, 'entries' => []];
             }
             $entries[] = [
                 'source' => $source,
@@ -92,6 +96,17 @@ class CollectionDownloadArchive {
                 )
             ];
         }
+        return ['overBytes' => false, 'bytes' => $bytes, 'entries' => $entries];
+    }
+
+    /** Create an archive with bounded input, no public URLs, and atomic publication. */
+    public static function build(array $eligible): string {
+        $selection = self::inspectSelection($eligible);
+        if ($selection['overBytes']) {
+            throw new RuntimeException('Download is too large; download individual galleries');
+        }
+        $entries = $selection['entries'];
+        $bytes = $selection['bytes'];
         $directory = self::privateDirectory();
         $lock = fopen($directory . '/.download-lock', 'c');
         if ($lock === false) {
