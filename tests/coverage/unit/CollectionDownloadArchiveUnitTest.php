@@ -45,17 +45,21 @@ class CollectionDownloadArchiveUnitTest extends TestCase {
     }
 
     public function testArchiveCapacityEnforcesGlobalDiskAndConcurrencyLimits(): void {
-        CollectionDownloadArchive::assertCapacity(0, 0, 4 * 1024 * 1024 * 1024);
+        $gib = 1024 * 1024 * 1024;
+        self::assertSame(2 * $gib, CollectionDownloadArchive::MAX_BYTES);
+        self::assertSame(8 * $gib, CollectionDownloadArchive::MAX_PENDING_BYTES);
+        CollectionDownloadArchive::assertCapacity(0, 0, 5 * $gib, 2 * $gib);
+        CollectionDownloadArchive::assertCapacity(7, 5 * $gib, 5 * $gib, 2 * $gib);
         foreach ([
-            [8, 0, 4 * 1024 * 1024 * 1024],
-            [0, 1024 * 1024 * 1024, 4 * 1024 * 1024 * 1024],
-            [0, 0, 100],
-            [0, 950 * 1024 * 1024, 4 * 1024 * 1024 * 1024, 100 * 1024 * 1024]
+            [8, 0, 5 * $gib, 0],
+            [0, 8 * $gib, 5 * $gib, 0],
+            [0, 0, 3 * $gib, 0],
+            [0, 7 * $gib, 5 * $gib, 1 * $gib]
         ] as $limits) {
             try {
                 CollectionDownloadArchive::assertCapacity(...$limits);
                 self::fail('Expected capacity limit rejection');
-            } catch (\RuntimeException $exception) {
+            } catch (\\RuntimeException $exception) {
                 self::assertSame('Download storage is busy. Please try again later.', $exception->getMessage());
             }
         }
