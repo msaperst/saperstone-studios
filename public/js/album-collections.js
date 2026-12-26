@@ -78,9 +78,9 @@ function showCollectionDownloadDialog() {
                     return holder;
                 },
                 buttons: [{
+                    id: 'collection-download-confirm',
                     label: 'Download permitted photos',
                     cssClass: 'btn-success',
-                    disabled: blocker !== null,
                     action: function (dialog) {
                         // Still enforce the preflight rule in the action.
                         if (blocker) {
@@ -131,7 +131,12 @@ function showCollectionDownloadDialog() {
                     }
                 }, {
                     label: 'Cancel', action: function (dialog) { dialog.close(); }
-                }]
+                }],
+                onshown: function (dialog) {
+                    if (blocker) {
+                        dialog.getButton('collection-download-confirm').disable();
+                    }
+                }
             });
         }).fail(function () {
             BootstrapDialog.alert('Unable to check available downloads.');
