@@ -77,7 +77,7 @@ try {
     // Never disclose private filesystem paths or internal exception details.
     if (str_contains($exception->getMessage(), 'too large')) {
         http_response_code(413);
-        echo json_encode(['error' => 'The originals exceed the 512 MiB ZIP limit. Download individual galleries instead.']);
+        echo json_encode(['error' => 'The originals exceed the 2 GiB ZIP limit. Download individual galleries instead.']);
     } elseif (str_contains($exception->getMessage(), 'busy')) {
         http_response_code(503);
         echo json_encode(['error' => 'Download storage is busy. Please try again later.']);
