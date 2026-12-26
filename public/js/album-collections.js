@@ -21,13 +21,6 @@ function collectionDownloadBlocker(preview) {
         return 'This collection exceeds the ' + preview.maxImages +
             '-photo download limit. Download individual galleries instead.';
     }
-    if (preview.overBytes) {
-        return 'The eligible originals exceed the ' + preview.maxBytesMiB +
-            ' MiB ZIP limit. Download individual galleries instead.';
-    }
-    if (preview.unavailable) {
-        return 'One or more original photos are unavailable. Please contact the photographer.';
-    }
     if (preview.eligible === 0) {
         return 'No photographs are available to download.';
     }
@@ -108,7 +101,7 @@ function showCollectionDownloadDialog() {
                                 }
                                 if (!result || typeof result !== 'object' ||
                                     !result.url ||
-                                    !/^\\/api\\/download-collection-file\\.php\\?token=[a-f0-9]{64}$/.test(result.url)) {
+                                    !/^\/api\/download-collection-file\.php\?token=[a-f0-9]{64}$/.test(result.url)) {
                                     $('#collection-download-status').empty().append(
                                         collectionDownloadAlert('Unexpected download response.')
                                     );
