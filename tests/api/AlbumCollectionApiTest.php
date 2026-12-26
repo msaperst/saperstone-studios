@@ -2,6 +2,7 @@
 
 namespace api;
 
+use CollectionDownloadArchive;
 use GuzzleHttp\Cookie\CookieJar;
 use PHPUnit\Framework\TestCase;
 use Sql;
