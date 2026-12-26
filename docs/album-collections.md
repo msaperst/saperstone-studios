@@ -99,10 +99,11 @@ Albums are grouped in the archive; identically named galleries have distinct
 folders and all filenames include their image IDs.
 
 Archive generation is deliberately bounded: no more than 1000 **eligible**
-images per download and 512 MiB per archive, at most eight pending archives
-and 1 GiB of queued ZIP content globally. A collection may contain 10,000+
-images: the preview still reports totals and per-album eligibility without
-fetching all original file paths. Only an archive that fits the limit is
+images per download and 2 GiB per archive, at most eight pending archives
+and 8 GiB of queued ZIP content globally. A collection may contain 10,000+
+images: the preview reports totals and per-album eligibility without
+stat-ing or reading original files. Size and available storage are validated
+only when preparing the archive, so opening the dialog remains responsive. Only an archive that fits the limit is
 prepared. When too many images are eligible, the visitor must download
 individual galleries; a large view-only collection remains fully browsable.
 Private archives expire after 10 minutes, are removed after successful
@@ -133,7 +134,7 @@ grant new rights or replace the legacy album ZIP/email workflow.
   asynchronously and offers an **email notification with a ready-download
   link**; existing download history and email notifications remain intact.
 - **Collections** build bounded ZIP archives outside the public document root.
-  These use a 1,000-image/512-MiB limit, session-bound one-use tokens,
+  These use a 1,000-image/2-GiB limit, session-bound one-use tokens,
   authorization rechecks when serving, and expiry/cleanup. Oversized
   collections direct visitors to download individual albums.
 - Both dialogs summarize **current** entitlements; the server checks again
