@@ -81,6 +81,54 @@ class CollectionDownloadArchiveIntegrationTest extends TestCase {
         $zip->close();
     }
 
+    public function testPreviewAndBuildUseSameBoundedProtectedSourceSelection(): void {
+        $images = [
+            $this->image($this->firstDir, 301, 401),
+            $this->image($this->secondDir, 302, 402)
+        ];
+        $inspection = CollectionDownloadArchive::inspectSelection($images);
+        self::assertFalse($inspection['overBytes']);
+        self::assertSame(strlen('original 1') + strlen('original 2'), $inspection['bytes']);
+        self::assertCount(2, $inspection['entries']);
+
+        $fullDir = $this->firstDir . '/full';
+        self::assertTrue(mkdir($fullDir, 0700));
+        file_put_contents($fullDir . '/same.jpg', str_repeat('x', 80));
+        try {
+            $inspection = CollectionDownloadArchive::inspectSelection($images);
+            self::assertSame(80 + strlen('original 2'), $inspection['bytes']);
+            self::assertSame(realpath($fullDir . '/same.jpg'), $inspection['entries'][0]['source']);
+        } finally {
+            unlink($fullDir . '/same.jpg');
+            rmdir($fullDir);
+        }
+    }
+
+    public function testPreviewBlocksOversizedZipBeforePublication(): void {
+        $large = $this->firstDir . '/large.jpg';
+        $handle = fopen($large, 'wb');
+        self::assertNotFalse($handle);
+        try {
+            self::assertTrue(ftruncate($handle, CollectionDownloadArchive::MAX_BYTES + 1));
+        } finally {
+            fclose($handle);
+        }
+        $row = $this->image($this->firstDir, 301, 401);
+        $row['location'] = '/albums/' . basename($this->firstDir) . '/large.jpg';
+        $inspection = CollectionDownloadArchive::inspectSelection([$row]);
+        self::assertTrue($inspection['overBytes']);
+        self::assertGreaterThan(CollectionDownloadArchive::MAX_BYTES, $inspection['bytes']);
+        self::assertSame([], $inspection['entries']);
+    }
+
+    public function testPreviewRejectsMissingOriginalWithoutLeakingLocation(): void {
+        $row = $this->image($this->firstDir, 301, 401);
+        $row['location'] = '/albums/' . basename($this->firstDir) . '/absent.jpg';
+        $this->expectException(\\RuntimeException::class);
+        $this->expectExceptionMessage('Album image is missing');
+        CollectionDownloadArchive::inspectSelection([$row]);
+    }
+
     public function testBuildRejectsOversizedOriginalWithoutPublishingArchive(): void {
         $huge = $this->firstDir . '/large.jpg';
         $handle = fopen($huge, 'wb');
