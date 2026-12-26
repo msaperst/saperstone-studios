@@ -284,6 +284,7 @@ Feature: Organizational parent and child albums
     When I am on the "user/collection.php?collection=98875" page
     And I open the collection Download All dialog
     Then the collection download dialog reports 1001 of 1001 photos permitted
+    And the collection download dialog blocks known oversized ZIPs
 
   Scenario: Album Download All previews eligible photos and requires terms
     Given an enabled admin user account exists
