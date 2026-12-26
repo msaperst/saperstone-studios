@@ -71,6 +71,25 @@ try {
     if ($path !== null) CollectionDownloadArchive::remove($path);
     http_response_code(403);
     echo json_encode(['error' => 'Collection access denied']);
+} catch (RuntimeException $exception) {
+    if ($path !== null) CollectionDownloadArchive::remove($path);
+    // Differentiate predictable file/disk limits from unknown failures.
+    // Never disclose private filesystem paths or internal exception details.
+    if (str_contains($exception->getMessage(), 'too large')) {
+        http_response_code(413);
+        echo json_encode(['error' => 'The originals exceed the 512 MiB ZIP limit. Download individual galleries instead.']);
+    } elseif (str_contains($exception->getMessage(), 'busy')) {
+        http_response_code(503);
+        echo json_encode(['error' => 'Download storage is busy. Please try again later.']);
+    } elseif (str_contains($exception->getMessage(), 'missing') ||
+        str_contains($exception->getMessage(), 'unavailable')) {
+        http_response_code(422);
+        echo json_encode(['error' => 'One or more original photos are unavailable. Please contact the photographer.']);
+    } else {
+        error_log('Collection archive preparation failed: ' . $exception->getMessage());
+        http_response_code(500);
+        echo json_encode(['error' => 'Unable to prepare download. Please try again later.']);
+    }
 } catch (Throwable $exception) {
     if ($path !== null) CollectionDownloadArchive::remove($path);
     error_log('Collection archive creation failed: ' . $exception->getMessage());
