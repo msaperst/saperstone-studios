@@ -58,21 +58,24 @@ function showCollectionDownloadDialog() {
                     const holder = $('<div>').addClass('collection-download-dialog');
                     holder.append($('<p>').text('You may download ' + preview.eligible +
                         ' of ' + preview.total + ' photos in this collection.'));
+                    if (blocker) {
+                        // Surface a known blocker before the per-album list so
+                        // it is visible even with hundreds of child albums.
+                        holder.append(collectionDownloadAlert(blocker));
+                    }
                     const groups = $('<ul>').addClass('collection-download-list');
                     preview.groups.forEach(group => {
                         groups.append($('<li>').text(group.name + ': ' +
                             group.eligible + ' of ' + group.total + ' photos'));
                     });
                     holder.append(groups);
-                    if (blocker) {
-                        holder.append(collectionDownloadAlert(blocker));
-                    } else {
+                    if (!blocker) {
                         holder.append($('<p>').text('Photos without download rights will not be included.'));
+                        holder.append($('<p>').addClass('collection-download-terms-text').html(downloadTermsMessage()));
+                        holder.append($('<label>').append($('<input>').attr({
+                            id: 'collection-download-terms', type: 'checkbox'
+                        })).append($('<span>').text(' I agree to the photography download terms.')));
                     }
-                    holder.append($('<p>').addClass('collection-download-terms-text').html(downloadTermsMessage()));
-                    holder.append($('<label>').append($('<input>').attr({
-                        id: 'collection-download-terms', type: 'checkbox'
-                    })).append($('<span>').text(' I agree to the photography download terms.')));
                     holder.append($('<div>').attr('id', 'collection-download-status')
                         .attr('role', 'status'));
                     return holder;
