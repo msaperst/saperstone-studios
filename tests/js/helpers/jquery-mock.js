@@ -168,6 +168,14 @@ class MockElement {
         return this;
     }
 
+    scrollTop(value) {
+        if (value === undefined) {
+            return this.scrollTopValue || 0;
+        }
+        this.scrollTopValue = value;
+        return this;
+    }
+
     outerHeight() {
         return this.heightValue;
     }
@@ -276,6 +284,11 @@ class MockElement {
             this.delegatedHandlers.set(event + ' ' + selectorOrHandler, handler);
         } else {
             this.handlers.set(event, selectorOrHandler);
+            // jQuery accepts space-separated event names; either event
+            // must independently invoke the same handler.
+            for (const name of event.split(/\s+/).filter(Boolean)) {
+                this.handlers.set(name, selectorOrHandler);
+            }
         }
         return this;
     }
