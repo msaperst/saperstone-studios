@@ -747,6 +747,56 @@ class AlbumCollectionApiTest extends TestCase {
         }
     }
 
+    public function testCollectionPreviewBlocksOversizedOriginalsBeforePreparingZip(): void {
+        $folder = dirname(__DIR__, 2) . '/content/albums/api-bimah';
+        if (!is_dir($folder)) {
+            mkdir($folder, 0775, true);
+        }
+        $path = $folder . '/too-large-98861.jpg';
+        $handle = fopen($path, 'wb');
+        self::assertNotFalse($handle);
+        try {
+            self::assertTrue(ftruncate($handle, CollectionDownloadArchive::MAX_BYTES + 1));
+        } finally {
+            fclose($handle);
+        }
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98861, 'Large original', 1, '', '/albums/api-bimah/too-large-98861.jpg', 400, 300, 1)"
+        );
+        $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('3', '98861', '*')"
+        );
+        try {
+            $cookies = $this->role('client');
+            $preview = $this->http->request('GET',
+                'api/get-collection-download-preview.php?collection=98860', ['cookies' => $cookies]
+            );
+            self::assertSame(200, $preview->getStatusCode());
+            $payload = json_decode((string)$preview->getBody(), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame(1, $payload['eligible']);
+            self::assertFalse($payload['overLimit']);
+            self::assertTrue($payload['overBytes']);
+            self::assertSame(512, $payload['maxBytesMiB']);
+            self::assertStringNotContainsString('/albums/', (string)$preview->getBody());
+
+            $prepare = $this->http->request('POST', 'api/prepare-collection-download.php', [
+                'cookies' => $cookies, 'form_params' => ['collection' => 98860],
+                'http_errors' => false
+            ]);
+            self::assertSame(413, $prepare->getStatusCode(), (string)$prepare->getBody());
+            self::assertStringContainsString('512 MiB',
+                (string)$prepare->getBody());
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '3' AND album = '98861'"
+            );
+            $this->sql->executeStatement('DELETE FROM albums_for_users WHERE user = 3 AND album = 98860');
+            if (is_file($path)) unlink($path);
+        }
+    }
+
     public function testCollectionDownloadPreparationDeniesRequestsWithoutRightsAndInvalidTokens(): void {
         $this->sql->executeStatement('INSERT INTO albums_for_users (user, album) VALUES (3, 98860)');
         try {
