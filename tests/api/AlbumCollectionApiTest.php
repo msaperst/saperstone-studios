@@ -747,7 +747,7 @@ class AlbumCollectionApiTest extends TestCase {
         }
     }
 
-    public function testCollectionPreviewBlocksOversizedOriginalsBeforePreparingZip(): void {
+    public function testCollectionPreviewRemainsLightweightAndPreparationRejectsOversizedZip(): void {
         $folder = dirname(__DIR__, 2) . '/content/albums/api-bimah';
         if (!is_dir($folder)) {
             mkdir($folder, 0775, true);
@@ -777,8 +777,9 @@ class AlbumCollectionApiTest extends TestCase {
             $payload = json_decode((string)$preview->getBody(), true, 512, JSON_THROW_ON_ERROR);
             self::assertSame(1, $payload['eligible']);
             self::assertFalse($payload['overLimit']);
-            self::assertTrue($payload['overBytes']);
-            self::assertSame(512, $payload['maxBytesMiB']);
+            self::assertArrayNotHasKey('overBytes', $payload);
+            self::assertArrayNotHasKey('maxBytesMiB', $payload);
+            self::assertArrayNotHasKey('unavailable', $payload);
             self::assertStringNotContainsString('/albums/', (string)$preview->getBody());
 
             $prepare = $this->http->request('POST', 'api/prepare-collection-download.php', [
@@ -786,7 +787,7 @@ class AlbumCollectionApiTest extends TestCase {
                 'http_errors' => false
             ]);
             self::assertSame(413, $prepare->getStatusCode(), (string)$prepare->getBody());
-            self::assertStringContainsString('512 MiB',
+            self::assertStringContainsString('2 GiB',
                 (string)$prepare->getBody());
         } finally {
             $this->sql->executeStatement(
