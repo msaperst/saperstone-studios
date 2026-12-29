@@ -4,6 +4,8 @@ namespace coverage\integration;
 
 use Album;
 use AlbumException;
+use CollectionDownloads;
+use User;
 use BadAlbumException;
 use PHPUnit\Framework\TestCase;
 use Sql;
@@ -56,6 +58,84 @@ class AlbumCollectionIntegrationTest extends TestCase {
         $this->sql->disconnect();
         $_SESSION = $this->savedSession;
         $_COOKIE = $this->savedCookies;
+    }
+
+    public function testCollectionDownloadPreviewIncludesOnlyPerImageAuthorizedChildren(): void {
+        // An album code grants viewing. A separate per-image grant is needed
+        // for downloadable originals; do not depend on simulated login state.
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $this->sql->executeStatement(
+            "INSERT INTO album_images (album, title, sequence, caption, location, width, height, active)
+             VALUES (98882, 'Party photo', 1, '', '/albums/test-party/party.jpeg', 400, 300, 1)"
+        );
+        $image = $this->sql->getRow(
+            'SELECT id FROM album_images WHERE album = 98881 LIMIT 1'
+        );
+        $this->sql->executeStatement(
+            'INSERT INTO download_rights (user, album, image) VALUES (?, ?, ?)',
+            ['0', '98881', (string)$image['id']]
+        );
+        try {
+            $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
+            self::assertSame(2, $preview['total']);
+            self::assertSame(1, $preview['eligibleCount']);
+            self::assertCount(1, $preview['eligible']);
+            self::assertSame(98881, (int)$preview['eligible'][0]['album']);
+        } finally {
+            $this->sql->executeStatement(
+                "DELETE FROM download_rights WHERE user = '0' AND album = '98881'"
+            );
+        }
+    }
+
+    public function testLargeCollectionPreviewCountsAllImagesWithoutRejectingView(): void {
+        // A large collection can have far more images than a single ZIP permits.
+        // A view-only guest must still get a useful, cheap eligibility summary.
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $this->sql->executeStatement('UPDATE albums SET images = 11000 WHERE id = 98881');
+        $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
+        self::assertSame(1, $preview['total']); // Count the actual active images, not cached album totals.
+        self::assertSame(0, $preview['eligibleCount']);
+        self::assertSame([], $preview['eligible']);
+        self::assertFalse($preview['overLimit']);
+    }
+
+    public function testOverThousandImagesStillShowSummaryButDisableOversizedArchive(): void {
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $values = [];
+        for ($i = 0; $i < 1001; ++$i) {
+            $values[] = "(98882, 'Large gallery', " . $i .
+                ", '', '/albums/test-party/photo" . $i . ".jpg', 400, 300, 1)";
+        }
+        $this->sql->executeStatement(
+            'INSERT INTO album_images (album, title, sequence, caption, location, width, height, active) VALUES ' .
+            implode(', ', $values)
+        );
+        $collection = Album::withId(98880);
+        $viewOnly = CollectionDownloads::preview($collection, User::fromSystem());
+        self::assertSame(1002, $viewOnly['total']);
+        self::assertSame(0, $viewOnly['eligibleCount']);
+        self::assertFalse($viewOnly['overLimit']);
+
+        $this->sql->executeStatement(
+            "INSERT INTO download_rights (user, album, image) VALUES ('0', '98882', '*')"
+        );
+        try {
+            $permitted = CollectionDownloads::preview($collection, User::fromSystem());
+            self::assertSame(1002, $permitted['total']);
+            self::assertSame(1001, $permitted['eligibleCount']);
+            self::assertTrue($permitted['overLimit']);
+            self::assertSame([], $permitted['eligible']);
+        } finally {
+            $this->sql->executeStatement("DELETE FROM download_rights WHERE user = '0' AND album = '98882'");
+        }
+    }
+
+    public function testCollectionCodeAloneNeverGrantsDownloadRights(): void {
+        $_COOKIE['searched'] = json_encode([98880 => hash('sha256', 'albumEVENT98880')]);
+        $preview = CollectionDownloads::preview(Album::withId(98880), User::fromSystem());
+        self::assertSame(1, $preview['total']);
+        self::assertSame([], $preview['eligible']);
     }
 
     public function testCollectionIsOrganizationalAndChildrenAreOrdered(): void {

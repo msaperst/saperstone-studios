@@ -40,10 +40,18 @@ $date = $collection->getDataArray()['date'];
                 <span id="collection-page-name"><?php echo $collectionName; ?></span>
                 <small id="collection-page-description"<?php echo $description === '' ? ' class="hidden"' : ''; ?>><?php echo $description; ?></small>
             </h1>
-            <ol class="breadcrumb">
+            <ol class="breadcrumb collection-breadcrumb">
                 <li><a href="/">Home</a></li>
                 <?php if ($user->isLoggedIn()) { ?><li><a href="index.php">Albums</a></li><?php } ?>
                 <li class="active" id="collection-breadcrumb-name"><?php echo $collectionName; ?></li>
+                <li class="no-before pull-right">
+                    <button id="collection-download-btn" type="button" class="btn btn-xs btn-action btn-success"
+                            data-collection-id="<?php echo (int)$collection->getId(); ?>"
+                            title="Download permitted images from this collection"
+                            aria-label="Download permitted images from this collection">
+                        <em class="fa fa-download" aria-hidden="true"></em>
+                    </button>
+                </li>
                 <?php if ($user->isAdmin()) { ?>
                     <li class="no-before pull-right">
                         <button id="edit-collection-btn" type="button"
@@ -108,6 +116,8 @@ $date = $collection->getDataArray()['date'];
     <?php } ?>
     <?php require_once dirname($_SERVER['DOCUMENT_ROOT']) . '/templates/footer.php'; ?>
 </div>
+<script src="<?php echo Strings::assetUrl('/js/sticky-breadcrumb.js'); ?>"></script>
+<script src="<?php echo Strings::assetUrl('/js/download-terms.js'); ?>"></script>
 <script src="<?php echo Strings::assetUrl('/js/album-collections.js'); ?>"></script>
 <?php if ($user->isAdmin()) { ?>
     <div id="collection-user-context" class="hidden" data-role="admin"

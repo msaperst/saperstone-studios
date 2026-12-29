@@ -6,6 +6,11 @@ class DownloadArchive {
         return '../tmp/' . $name . ' ' . date('Y-m-d H-i-s') . '.' . bin2hex(random_bytes(16)) . '.zip';
     }
 
+    /** Escape a ZIP path for delayed deletion; shared by both download flows. */
+    public static function cleanupCommand(string $archivePath, int $delay): string {
+        return sprintf('sleep %d; rm -f -- %s', max(0, $delay), escapeshellarg($archivePath));
+    }
+
     /**
      * Store original bytes without recompressing. Require every selected path
      * to be readable and treat wildcard characters as literal filename bytes.

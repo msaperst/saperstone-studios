@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {createJQueryEnvironment} = require('./helpers/jquery-mock');
-const {loadBrowserScript} = require('./helpers/load-browser-script');
+const {loadBrowserScripts} = require('./helpers/load-browser-script');
 
 test('album init restores flags, creates album, and updates sticky breadcrumb', () => {
     const environment = createJQueryEnvironment({autoReady: false});
@@ -13,7 +13,7 @@ test('album init restores flags, creates album, and updates sticky breadcrumb', 
     const windowElement = environment.element('[object Object]'); windowElement.scrollTop = () => 100;
     let album;
     function Album(id, columns, total) { assert.equal(id, 'abc'); assert.equal(columns, 4); assert.equal(total, 5); album = this; this.loadImages = () => { this.loads = (this.loads || 0) + 1; }; }
-    loadBrowserScript('public/js/album-init.js', {$: environment.$, document: environment.document, window, Album, Math});
+    loadBrowserScripts(['public/js/sticky-breadcrumb.js', 'public/js/album-init.js'], {$: environment.$, document: environment.document, window, Album, Math});
     environment.runReady();
     assert.equal(window.albumCanDownload, true); assert.equal(window.showImageTitle, false); assert.equal(window.album, album);
     windowElement.trigger('scroll resize');
@@ -25,7 +25,7 @@ test('album init restores flags, creates album, and updates sticky breadcrumb', 
 test('album init exits without page configuration', () => {
     const environment = createJQueryEnvironment({autoReady: false, lengths: {'#album-page-config': 0}});
     let calls = 0;
-    loadBrowserScript('public/js/album-init.js', {$: environment.$, document: environment.document, window: {}, Album: function () { calls += 1; }, Math});
+    loadBrowserScripts(['public/js/sticky-breadcrumb.js', 'public/js/album-init.js'], {$: environment.$, document: environment.document, window: {}, Album: function () { calls += 1; }, Math});
     environment.runReady();
     assert.equal(calls, 0);
 });

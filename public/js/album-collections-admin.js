@@ -364,14 +364,15 @@ function showEditCollectionDialog(data, role, refreshAfterClose = false) {
         action: function (dialog) {
             this.spin();
             dialog.enableButtons(false);
+            const activeModal = dialog.getModal();
             const fields = {
                 id: data.id,
-                name: $('#edit-collection-name').val(),
-                description: $('#edit-collection-description').val(),
-                date: $('#edit-collection-date').val()
+                name: activeModal.find('#edit-collection-name').val(),
+                description: activeModal.find('#edit-collection-description').val(),
+                date: activeModal.find('#edit-collection-date').val()
             };
             if (currentRole === 'admin') {
-                fields.code = $('#collection-code').val();
+                fields.code = activeModal.find('#collection-code').val();
             }
             $.post('/api/update-collection.php', fields).done(() => {
                 // Newly created collections refresh after the editor closes.
