@@ -6,7 +6,7 @@ const scriptPath = 'public/js/album-collections.js';
 
 function assertDownloadButtonDisabled(config) {
     const button = {disabled: false, disable() { this.disabled = true; }};
-    config.onshown({
+    config.onshow({
         getButton(id) {
             assert.equal(id, 'collection-download-confirm');
             return button;
