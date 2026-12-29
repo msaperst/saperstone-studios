@@ -157,9 +157,10 @@ class AlbumCollectionsFeatureContext implements Context {
         );
         $warning = $dialog->findElement(WebDriverBy::cssSelector('.alert-danger[role="alert"]'));
         Assert::assertStringContainsString('download limit', $warning->getText());
-        $modal = $this->lastDialog();
-        $button = $this->lastDialogButton('Download permitted photos');
-        Assert::assertFalse($button->isEnabled());
+        $this->wait->until(function () {
+            return !$this->lastDialogButton('Download permitted photos')->isEnabled();
+        });
+        Assert::assertFalse($this->lastDialogButton('Download permitted photos')->isEnabled());
     }
 
     /** @Then /^the collection download dialog reports (\d+) of (\d+) photos permitted$/ */
