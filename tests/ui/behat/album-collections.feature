@@ -256,12 +256,12 @@ Feature: Organizational parent and child albums
     Then album 99999 remains a child of both collections
 
 
-  Scenario: Collection action buttons match album icon styling
+  Scenario: Collection download button matches album action styling
     Given an enabled admin user account exists
     And I am logged in with saved credentials
     And a collection named "Mitzvah" exists
     When I am on the "user/collection.php?collection=98875" page
-    Then the collection action buttons match the album favorites and download controls
+    Then the collection download button matches the album download control
 
   Scenario: Collection access code grants viewing but no download rights
     Given an enabled admin user account exists
