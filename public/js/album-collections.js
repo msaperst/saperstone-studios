@@ -128,7 +128,7 @@ function showCollectionDownloadDialog() {
                 }, {
                     label: 'Cancel', action: function (dialog) { dialog.close(); }
                 }],
-                onshown: function (dialog) {
+                onshow: function (dialog) {
                     if (blocker) {
                         dialog.getButton('collection-download-confirm').disable();
                     }
